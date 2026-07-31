@@ -1,5 +1,22 @@
 # Changelog - Party Manager
 
+## [v0.6.0] - 2026-07-21
+
+### Added
+
+- **Classifier-Based Recruitment Roles**: Recruit light infantry, shield infantry, spear infantry, pike infantry, skirmishers, mounted skirmishers, cavalry, and ranged troops using the shared Troop Classifier categories.
+
+### Changed
+
+- **Settings Organization**: Reorganized MCM settings into Food, Mounts & Herding, Boats, recruitment policies and filters, prisoner keep policies, action-specific subsections, and prisoner alerts/reports. Group and setting order are now explicit and deterministic.
+- **Clearer Automation Controls**: Split recruitment and prisoner evaluation tiers, clarified recruitment-policy bypasses for prisoners (including mercenaries), added muteable 10% default speed-warning thresholds, and improved labels and hints for boats, reports, garrison donation, and post-battle slaughter.
+- **Settings Profile**: A new `PartyManager_v0_6` profile starts with fresh defaults because the recruitment filter model and required dependencies changed.
+- **Role Classification**: Recruitment and mounted-prisoner handling now use Troop Classifier instead of Party Manager's local equipment heuristics.
+
+### Requirements
+
+- **Troop Classifier**: Party Manager now requires Troop Classifier v0.2.0 or newer.
+
 ## [v0.5.1] - 2026-06-28
 
 ### Fixed

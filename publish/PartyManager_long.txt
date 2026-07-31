@@ -1,5 +1,5 @@
 [size=4][b]Description[/b][/size]
-[size=3][color=#D4D4D8]Party Manager is an all-in-one party management and automation tool. It automates troop recruitment from notables and taverns, handles prisoner keeping, ransoming, and dungeon donations, and owns party needs such as food restocking, food variety, riding mounts, and mounts/herding cleanup.[/color][/size]
+[size=3][color=#D4D4D8]Party Manager is an all-in-one party management and automation tool. It automates troop recruitment from notables and taverns, applies culture and classifier-based role filters, handles prisoner keeping, ransoming, dungeon donations, and post-battle cleanup, and maintains food, riding mounts, upgrade mounts, boats, and herding control.[/color][/size]
 
 [size=4][b]Installation instructions[/b][/size]
 [size=3][color=#D4D4D8]1. Extract the downloaded archive into your Mount & Blade II Bannerlord game directory (inside the Modules folder).
@@ -7,14 +7,16 @@
 3. Enable "Party Manager" in the game launcher.[/color][/size]
 
 [size=4][b]Main features[/b][/size]
-[size=3][color=#D4D4D8]- Master Toggle: Disable Party Manager entirely without unloading the module.
-- Role & Culture Filters: Recruit exactly the troops you want based on frontline, shock infantry, cavalry, ranged, or specific culture tags.
+- Master Toggle: Disable Party Manager entirely without unloading the module.
+- Recruitment Policies & Filters: Configure regular, noble, and mercenary recruitment independently, then filter matching recruits by classifier role, culture, and tier.
 - Grouped Hiring: Notable volunteers and tavern mercenaries are planned together, then Core applies shared gold and party-space limits.
 - Hire Order Setting: Sort allowed recruits by best candidate, best value, cheapest first, volunteers first, or mercenaries first.
 - Consolidated Prisoner Management: Plans dungeon donation and tavern ransom together after recruitment, so prisoner capacity reflects the final party size.
+- Prisoner Policies: Keep heroes, nobles, regulars, bandits, and minor-faction prisoners using separate policies, prisoner-specific tier evaluation, perk overrides, and clearly grouped recruitment-policy bypasses (including mercenaries).
 - Post-Automation Alerts: Real-time warnings when your party is near prisoner capacity or single stacks grow too large.
-- Party Needs: Maintains critical food days, requests a variety of known food types, fills the total food buffer, and buys riding mounts for infantry.
-- Mounts & Herding: Can preserve riding mounts for foot troops, prefer selling pack animals before riding mounts, warn on herding/cargo slowdowns, and use category-average mount pricing.
+- Food: Maintains critical food days, requests a variety of known food types, fills the total food buffer, and lets each food request use its own spend priority.
+- Mounts & Herding: Buys riding and upgrade mounts, supports category-average mount pricing, preserves riding mounts for foot reserves across sales and post-battle slaughter, sells excess animals, slaughters post-battle animals, and offers muteable herding/cargo slowdown warnings.
+- Boats: Buys boats up to ideal capacity while respecting a configurable minimum gold reserve.
 - Spend Modes: Choose how food and mount requests compete with other automation requests, from Critical through Luxury.[/color][/size]
 
 [size=4][b]Save compatibility[/b][/size]
@@ -22,7 +24,8 @@
 
 [size=4][b]Requirements[/b][/size]
 [size=3][color=#D4D4D8]- Settlement Automation Core
-- MCM[/color][/size]
+- MCM
+- Troop Classifier v0.2.0 or newer[/color][/size]
 
 [size=4][b]Shout outs[/b][/size]
 [size=3][color=#D4D4D8]Special thanks to the Bannerlord modding scene and players for the feedback that shaped these systems.[/color][/size]

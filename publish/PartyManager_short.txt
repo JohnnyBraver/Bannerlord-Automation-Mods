@@ -1,1 +1,1 @@
-Automate grouped recruitment, prisoners, food buffers, riding mounts, and herding cleanup.
+Automate configurable recruitment, prisoners, food, mounts, boats, and herding cleanup.

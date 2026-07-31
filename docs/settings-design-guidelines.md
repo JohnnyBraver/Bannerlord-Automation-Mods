@@ -24,6 +24,29 @@ Use nested groups only when they reduce scanning:
 - Keep category-specific settings inside that category.
 - Do not create empty or cosmetic layers of hierarchy.
 
+### Feature toggles and detail subsections
+
+Place an enable toggle where players can find and act on it quickly:
+
+- For one small feature, keep the toggle first and its settings directly below it in the same group. Do not add a subsection just to contain that toggle and a few settings.
+- For a category with several independently enabled features, keep each feature's enable toggle on the category page. Put only that feature's less-common tuning values in a named detail subsection below it.
+- A detail subsection must not hide the primary enable toggle. The menu should let a player see which actions are active without opening every subsection.
+
+For example:
+
+```text
+Prisoners / Actions
+  Auto-Ransom Prisoners
+  Auto-Donate Prisoners to Dungeons
+  Auto-Discard Post-Battle Excess Prisoners
+Prisoners / Actions / Donation Settings
+  Minimum Tier to Donate
+  Prioritize High Tier
+Prisoners / Actions / Post-Battle Discard Settings
+  Discard Prisoners Up To Tier
+  Perk-Based Prisoner Discard
+```
+
 The intended result is that a player can configure the normal case quickly, while detail remains available where it is relevant.
 
 ### MCM group ordering

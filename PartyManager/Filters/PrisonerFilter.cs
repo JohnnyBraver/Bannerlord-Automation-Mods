@@ -16,7 +16,7 @@ namespace PartyManager.Filters
         public static bool MatchKeepFilter(CharacterObject prisoner, Settings settings)
         {
             var evalTroops = new List<CharacterObject>();
-            if (settings.EvalTimeSetting == EvalTime.FinalUpgradeTier)
+            if (settings.PrisonerEvalTimeSetting == EvalTime.FinalUpgradeTier)
             {
                 SettlementAutomationCore.Helpers.TroopHelper.GetLeafTroops(prisoner, evalTroops);
             }
