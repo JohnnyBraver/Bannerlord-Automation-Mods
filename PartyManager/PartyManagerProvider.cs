@@ -403,9 +403,10 @@ namespace PartyManager
                 return orders;
             }
 
-            // Verify garrison size limit has not been hit
-            int garrisonSize = settlement.Town.GarrisonParty.MemberRoster.TotalManCount;
-            if (garrisonSize >= settings.MaxGarrisonSize) return orders;
+            var garrisonParty = settlement.Town.GarrisonParty;
+            int garrisonSize = garrisonParty.MemberRoster.TotalManCount;
+            int garrisonPartySizeLimit = garrisonParty.Party.PartySizeLimit;
+            if (garrisonSize >= garrisonPartySizeLimit) return orders;
 
             int partySize = party.MemberRoster.TotalManCount;
             int limit = party.Party.PartySizeLimit;
@@ -432,8 +433,8 @@ namespace PartyManager
 
                 foreach (var candidate in candidates)
                 {
-                    if (excessCount <= 0 || garrisonSize >= settings.MaxGarrisonSize) break;
-                    int toDonate = Math.Min(Math.Min(excessCount, candidate.Amount), settings.MaxGarrisonSize - garrisonSize);
+                    if (excessCount <= 0 || garrisonSize >= garrisonPartySizeLimit) break;
+                    int toDonate = Math.Min(Math.Min(excessCount, candidate.Amount), garrisonPartySizeLimit - garrisonSize);
                     if (toDonate > 0)
                     {
                         orders.Add(new GarrisonOrder(candidate.Character, toDonate));
@@ -502,22 +503,18 @@ namespace PartyManager
         private static int GetMaxRecruitablePartySize(MobileParty party, Settlement settlement, Settings settings)
         {
             int partyLimit = party.Party.PartySizeLimit;
-            int currentGarrisonSize = settlement.Town?.GarrisonParty?.MemberRoster.TotalManCount ?? 0;
+            var garrisonParty = settlement.Town?.GarrisonParty;
+            int currentGarrisonSize = garrisonParty?.MemberRoster.TotalManCount ?? 0;
+            int garrisonPartySizeLimit = garrisonParty?.Party.PartySizeLimit ?? 0;
+            int availableGarrisonDonationSpace = RecruitmentCapacityPlanner.GetAvailableGarrisonDonationSpace(
+                settings.EnableGarrisonDonation && garrisonParty != null,
+                currentGarrisonSize,
+                garrisonPartySizeLimit);
+
             return RecruitmentCapacityPlanner.GetMaxRecruitablePartySize(
                 partyLimit,
                 settings.RecruitUpToPartySizePercent,
-                settings.EnableGarrisonDonation && settlement.Town?.GarrisonParty != null,
-                currentGarrisonSize,
-                settings.MaxGarrisonSize);
-        }
-
-        private static int GetAvailableGarrisonDonationSpace(Settlement settlement, Settings settings)
-        {
-            int garrisonSize = settlement.Town?.GarrisonParty?.MemberRoster.TotalManCount ?? 0;
-            return RecruitmentCapacityPlanner.GetAvailableGarrisonDonationSpace(
-                settings.EnableGarrisonDonation && settlement.Town?.GarrisonParty != null,
-                garrisonSize,
-                settings.MaxGarrisonSize);
+                availableGarrisonDonationSpace);
         }
     }
 }

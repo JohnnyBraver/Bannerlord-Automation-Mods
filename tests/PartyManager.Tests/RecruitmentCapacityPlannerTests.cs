@@ -11,9 +11,7 @@ namespace PartyManager.Tests
             int limit = RecruitmentCapacityPlanner.GetMaxRecruitablePartySize(
                 partySizeLimit: 120,
                 recruitUpToPartySizePercent: 75,
-                enableGarrisonDonation: true,
-                currentGarrisonSize: 10,
-                maxGarrisonSize: 100);
+                availableGarrisonDonationSpace: 90);
 
             Assert.Equal(90, limit);
         }
@@ -24,9 +22,7 @@ namespace PartyManager.Tests
             int limit = RecruitmentCapacityPlanner.GetMaxRecruitablePartySize(
                 partySizeLimit: 120,
                 recruitUpToPartySizePercent: 100,
-                enableGarrisonDonation: true,
-                currentGarrisonSize: 80,
-                maxGarrisonSize: 100);
+                availableGarrisonDonationSpace: 20);
 
             Assert.Equal(140, limit);
         }
@@ -35,6 +31,25 @@ namespace PartyManager.Tests
         public void GetAvailableGarrisonDonationSpace_ReturnsZeroWhenDisabled()
         {
             Assert.Equal(0, RecruitmentCapacityPlanner.GetAvailableGarrisonDonationSpace(false, 10, 100));
+        }
+
+        [Fact]
+        public void GetAvailableGarrisonDonationSpace_UsesTheGarrisonPartyLimit()
+        {
+            Assert.Equal(15, RecruitmentCapacityPlanner.GetAvailableGarrisonDonationSpace(true, 85, 100));
+        }
+
+        [Theory]
+        [InlineData(100, 100, 0)]
+        [InlineData(120, 100, 0)]
+        public void GetAvailableGarrisonDonationSpace_ReturnsZeroWhenAtOrAboveInGameLimit(
+            int currentGarrisonSize,
+            int garrisonPartySizeLimit,
+            int expected)
+        {
+            Assert.Equal(
+                expected,
+                RecruitmentCapacityPlanner.GetAvailableGarrisonDonationSpace(true, currentGarrisonSize, garrisonPartySizeLimit));
         }
     }
 }

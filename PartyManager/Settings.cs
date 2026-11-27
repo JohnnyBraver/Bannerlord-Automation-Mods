@@ -670,17 +670,7 @@ namespace PartyManager
         [SettingPropertyGroup("Garrison Donation", GroupOrder = 17)]
         public bool EnableGarrisonDonation { get; set; } = false;
 
-        private int _maxGarrisonSize = 400;
-
-        [SettingPropertyInteger("Max Garrison Roster Size", 50, 1000, RequireRestart = false, HintText = "Skip donation when the garrison already has at least this many troops. Snapping step: 50.", Order = 2)]
-        [SettingPropertyGroup("Garrison Donation", GroupOrder = 17)]
-        public int MaxGarrisonSize
-        {
-            get => _maxGarrisonSize;
-            set => _maxGarrisonSize = ((value + 25) / 50) * 50;
-        }
-
-        [SettingPropertyInteger("Min Garrison Donation Tier", 1, 6, RequireRestart = false, HintText = "Minimum tier of troop to donate to garrison.", Order = 3)]
+        [SettingPropertyInteger("Min Garrison Donation Tier", 1, 6, RequireRestart = false, HintText = "Minimum tier of troop to donate to garrison. Donation stops at the garrison's in-game party size limit.", Order = 2)]
         [SettingPropertyGroup("Garrison Donation", GroupOrder = 17)]
         public int MinDonationTier { get; set; } = 1;
 

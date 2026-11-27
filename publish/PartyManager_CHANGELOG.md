@@ -1,5 +1,16 @@
 # Changelog - Party Manager
 
+## [v0.7.0] - 2026-11-27
+
+### Changed
+
+- **Garrison Capacity**: Garrison donations and over-recruiting now stop at the game's calculated garrison limit; the Max Garrison Roster Size setting is removed and its saved value no longer applies.
+
+### Fixed
+
+- **Locked Prisoner Protection**: Prisoner stacks locked in the party screen are excluded from automatic donation and ransom.
+- **Dungeon Donation Overflow**: When automatic donation and ransom are both enabled, eligible prisoners that do not fit in the dungeon are ransomed.
+
 ## [v0.6.0] - 2026-07-21
 
 ### Added

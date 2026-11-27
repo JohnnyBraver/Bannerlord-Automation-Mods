@@ -1,5 +1,11 @@
 # Changelog - Settlement Automation Core
 
+## [v0.6.0] - 2026-11-27
+
+### Changed
+
+- **Donation Capacity Enforcement**: Garrison troop and dungeon prisoner transfers now stop at each destination's calculated in-game capacity, leaving unaccepted prisoners available for later ransom orders.
+
 ## [v0.5.4] - 2026-07-04
 
 ### Fixed

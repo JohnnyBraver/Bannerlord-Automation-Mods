@@ -255,16 +255,23 @@ namespace SettlementAutomationCore
                     {
                         var donatorRoster = TroopRoster.CreateDummyTroopRoster();
                         var donatedLogParts = new List<string>();
+                        int remainingGarrisonSpace = Math.Max(
+                            0,
+                            garrisonParty.Party.PartySizeLimit - garrisonParty.MemberRoster.TotalManCount);
                         foreach (var order in garrisonOrders)
                         {
                             if (order.Troop != null && order.Amount > 0)
                             {
                                 int available = MobileParty.MainParty.MemberRoster.GetTroopCount(order.Troop);
-                                int toDonate = Math.Min(order.Amount, available);
+                                int toDonate = GarrisonDonationCapacityPlanner.GetAcceptedAmount(
+                                    order.Amount,
+                                    available,
+                                    remainingGarrisonSpace);
                                 if (toDonate > 0)
                                 {
                                     MobileParty.MainParty.MemberRoster.AddToCounts(order.Troop, -toDonate);
                                     garrisonParty.MemberRoster.AddToCounts(order.Troop, toDonate);
+                                    remainingGarrisonSpace -= toDonate;
                                     donatorRoster.AddToCounts(order.Troop, toDonate);
                                     donatedLogParts.Add($"{toDonate}x {order.Troop.Name}");
                                     InformationManager.DisplayMessage(new InformationMessage($"[Automation] Donated {toDonate}x {order.Troop.Name} to Garrison"));
@@ -1156,7 +1163,7 @@ namespace SettlementAutomationCore
                 phasePolicy.Tavern,
                 phasePolicy.DungeonDonation);
 
-            var remaining = prisoners.ToDictionary(stack => stack.Prisoner, stack => stack.Amount);
+            var requests = new List<PrisonerDispositionRequest<CharacterObject>>();
             var ransomRoster = TroopRoster.CreateDummyTroopRoster();
             var dungeonRoster = TroopRoster.CreateDummyTroopRoster();
 
@@ -1184,33 +1191,43 @@ namespace SettlementAutomationCore
                         continue;
                     }
 
-                    if ((order.Action == PrisonerDispositionAction.Ransom && !phasePolicy.Tavern) ||
-                        (order.Action == PrisonerDispositionAction.DonateToDungeon && !phasePolicy.DungeonDonation))
-                    {
-                        continue;
-                    }
-
-                    remaining.TryGetValue(order.Prisoner, out int available);
-                    int amount = Math.Min(order.Amount, available);
-                    if (amount <= 0)
-                    {
-                        continue;
-                    }
-
-                    remaining[order.Prisoner] = available - amount;
-                    if (order.Action == PrisonerDispositionAction.Ransom)
-                    {
-                        ransomRoster.AddToCounts(order.Prisoner, amount);
-                    }
-                    else
-                    {
-                        dungeonRoster.AddToCounts(order.Prisoner, amount);
-                    }
+                    requests.Add(new PrisonerDispositionRequest<CharacterObject>(
+                        order.Prisoner,
+                        order.Amount,
+                        order.Action));
                 }
             }
 
-            ApplyRansomRoster(settlement, ransomRoster);
+            int availableDungeonCapacity = 0;
+            if (phasePolicy.DungeonDonation && settlement.Party != null)
+            {
+                availableDungeonCapacity = Math.Max(
+                    0,
+                    settlement.Party.PrisonerSizeLimit - settlement.Party.PrisonRoster.TotalManCount);
+            }
+
+            var availablePrisoners = prisoners.ToDictionary(stack => stack.Prisoner, stack => stack.Amount);
+            var acceptedOrders = PrisonerDispositionOrderAllocator.Allocate(
+                requests,
+                availablePrisoners,
+                availableDungeonCapacity,
+                phasePolicy.Tavern,
+                phasePolicy.DungeonDonation);
+
+            foreach (var acceptedOrder in acceptedOrders)
+            {
+                if (acceptedOrder.Action == PrisonerDispositionAction.Ransom)
+                {
+                    ransomRoster.AddToCounts(acceptedOrder.Prisoner, acceptedOrder.Amount);
+                }
+                else
+                {
+                    dungeonRoster.AddToCounts(acceptedOrder.Prisoner, acceptedOrder.Amount);
+                }
+            }
+
             ApplyDungeonDonationRoster(settlement, dungeonRoster);
+            ApplyRansomRoster(settlement, ransomRoster);
         }
 
         private static List<PrisonerStack> BuildPrisonerStacks(MobileParty party)

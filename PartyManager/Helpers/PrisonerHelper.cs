@@ -19,64 +19,38 @@ namespace PartyManager.Helpers
             var orders = new List<PrisonerDispositionOrder>();
             if (settings == null || context == null) return orders;
 
-            var remaining = context.Prisoners.ToDictionary(stack => stack.Prisoner, stack => stack.Amount);
-
-            if (context.CanDonateToDungeon && settings.AutoDonatePrisoners)
+            var prisonersById = new Dictionary<string, CharacterObject>(StringComparer.Ordinal);
+            var candidates = new List<PrisonerDispositionCandidate>();
+            foreach (var stack in context.Prisoners)
             {
-                var donationCandidates = new List<PrisonerInfo>();
-                foreach (var stack in context.Prisoners)
-                {
-                    var prisoner = stack.Prisoner;
-                    if (prisoner == null || stack.Amount <= 0 || prisoner.IsHero) continue;
+                var prisoner = stack.Prisoner;
+                if (prisoner == null || stack.Amount <= 0) continue;
 
-                    // Match keep filter first: if we want to KEEP them, do NOT donate them
-                    if (PrisonerFilter.MatchKeepFilter(prisoner, settings)) continue;
-
-                    if (prisoner.Tier >= settings.MinDonateTier)
-                    {
-                        donationCandidates.Add(new PrisonerInfo(prisoner, stack.Amount));
-                    }
-                }
-
-                if (settings.PrioritizeHighTierDonation)
-                {
-                    donationCandidates = donationCandidates.OrderByDescending(c => c.Prisoner.Tier).ToList();
-                }
-                else
-                {
-                    donationCandidates = donationCandidates.OrderBy(c => c.Prisoner.Tier).ToList();
-                }
-
-                foreach (var candidate in donationCandidates)
-                {
-                    remaining.TryGetValue(candidate.Prisoner, out int available);
-                    int amount = Math.Min(candidate.Amount, available);
-                    if (amount <= 0) continue;
-
-                    orders.Add(new PrisonerDispositionOrder(candidate.Prisoner, amount, PrisonerDispositionAction.DonateToDungeon));
-                    remaining[candidate.Prisoner] = available - amount;
-                }
+                prisonersById[prisoner.StringId] = prisoner;
+                candidates.Add(new PrisonerDispositionCandidate(
+                    prisoner.StringId,
+                    stack.Amount,
+                    prisoner.Tier,
+                    prisoner.IsHero,
+                    PrisonerFilter.MatchKeepFilter(prisoner, settings)));
             }
 
-            if (context.CanRansom && settings.AutoRansomPrisoners)
+            var lockedPrisonerIds = GetLockedPrisonerIds();
+            var plannedOrders = PrisonerDispositionPlanner.BuildOrders(
+                candidates,
+                lockedPrisonerIds,
+                context.CanDonateToDungeon,
+                settings.AutoDonatePrisoners,
+                settings.MinDonateTier,
+                settings.PrioritizeHighTierDonation,
+                context.CanRansom,
+                settings.AutoRansomPrisoners,
+                settings.KeepHeroPrisoners);
+
+            foreach (var plannedOrder in plannedOrders)
             {
-                foreach (var stack in context.Prisoners)
-                {
-                    var prisoner = stack.Prisoner;
-                    if (prisoner == null || stack.Amount <= 0) continue;
-
-                    // 1. Keep Heroes check
-                    if (prisoner.IsHero && settings.KeepHeroPrisoners) continue;
-
-                    // 2. Keep Filter check: If we keep it, we do NOT ransom it.
-                    if (PrisonerFilter.MatchKeepFilter(prisoner, settings)) continue;
-
-                    remaining.TryGetValue(prisoner, out int available);
-                    if (available <= 0) continue;
-
-                    orders.Add(new PrisonerDispositionOrder(prisoner, available, PrisonerDispositionAction.Ransom));
-                    remaining[prisoner] = 0;
-                }
+                if (prisonersById.TryGetValue(plannedOrder.PrisonerId, out var prisoner))
+                    orders.Add(new PrisonerDispositionOrder(prisoner, plannedOrder.Amount, plannedOrder.Action));
             }
 
             if (orders.Count > 0)
@@ -86,6 +60,12 @@ namespace PartyManager.Helpers
             }
 
             return orders;
+        }
+
+        private static HashSet<string> GetLockedPrisonerIds()
+        {
+            var lockedIds = Campaign.Current?.GetCampaignBehavior<IViewDataTracker>()?.GetPartyPrisonerLocks();
+            return new HashSet<string>(lockedIds ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
         }
 
         public static PostBattleAutomationResult ProcessPostBattleDiscard(MobileParty party, Settings settings)
@@ -244,15 +224,5 @@ namespace PartyManager.Helpers
             }
         }
 
-        private class PrisonerInfo
-        {
-            public CharacterObject Prisoner { get; }
-            public int Amount { get; }
-            public PrisonerInfo(CharacterObject prisoner, int amount)
-            {
-                Prisoner = prisoner;
-                Amount = amount;
-            }
-        }
     }
 }
