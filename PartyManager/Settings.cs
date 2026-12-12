@@ -423,17 +423,33 @@ namespace PartyManager
         [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
         public bool RecruitCrossbowmen { get; set; } = true;
 
-        [SettingPropertyBool("Recruit Melee Cavalry", RequireRestart = false, HintText = "Allow recruiting mounted melee soldiers (lancers, light cavalry).", Order = 9)]
+        [SettingPropertyBool("Recruit Melee Cavalry", RequireRestart = false, HintText = "Allow recruiting mounted melee soldiers without a couchable lance.", Order = 10)]
         [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
         public bool RecruitMeleeCavalry { get; set; } = true;
 
-        [SettingPropertyBool("Recruit Mounted Skirmishers", RequireRestart = false, HintText = "Allow recruiting mounted throwing weapon soldiers.", Order = 10)]
+        [SettingPropertyBool("Recruit Mounted Skirmishers", RequireRestart = false, HintText = "Allow recruiting mounted throwing weapon soldiers.", Order = 12)]
         [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
         public bool RecruitMountedSkirmisher { get; set; } = true;
 
-        [SettingPropertyBool("Recruit Horse Archers", RequireRestart = false, HintText = "Allow recruiting mounted ranged soldiers carrying bows or crossbows.", Order = 11)]
+        [SettingPropertyBool("Recruit Horse Archers", RequireRestart = false, HintText = "Allow recruiting mounted ranged soldiers carrying bows.", Order = 13)]
         [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
         public bool RecruitHorseArchers { get; set; } = true;
+
+        [SettingPropertyBool("Recruit Lancers", RequireRestart = false, HintText = "Allow recruiting mounted soldiers with couchable polearms.", Order = 11)]
+        [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
+        public bool RecruitLancers { get; set; } = true;
+
+        [SettingPropertyBool("Recruit Slingers", RequireRestart = false, HintText = "Allow recruiting foot soldiers carrying slings.", Order = 9)]
+        [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
+        public bool RecruitSlingers { get; set; } = true;
+
+        [SettingPropertyBool("Recruit Mounted Crossbowmen", RequireRestart = false, HintText = "Allow recruiting mounted soldiers carrying crossbows.", Order = 14)]
+        [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
+        public bool RecruitMountedCrossbowmen { get; set; } = true;
+
+        [SettingPropertyBool("Recruit Mounted Slingers", RequireRestart = false, HintText = "Allow recruiting mounted soldiers carrying slings.", Order = 15)]
+        [SettingPropertyGroup("Recruitment/Filters/Roles", GroupOrder = 5)]
+        public bool RecruitMountedSlingers { get; set; } = true;
 
         [SettingPropertyDropdown("Recruitment Notification Mode", RequireRestart = false, HintText = "Configure the recruitment notification alert verbosity.", Order = 1)]
         [SettingPropertyGroup("Recruitment/Notifications", GroupOrder = 6)]

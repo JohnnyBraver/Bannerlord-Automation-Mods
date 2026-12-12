@@ -1,5 +1,15 @@
 # Changelog - Party Manager
 
+## [v0.7.1] - 2026-12-12
+
+### Changed
+
+- **Troop Classifier 0.4.0**: Added recruitment filters for lancers, slingers, mounted crossbowmen, and mounted slingers, and updated mounted prisoner prioritization. The new filters default to enabled; review them if you previously disabled broader roles. Existing settings are retained.
+
+### Requirements
+
+- Troop Classifier v0.4.0 or newer.
+
 ## [v0.7.0] - 2026-11-27
 
 ### Changed

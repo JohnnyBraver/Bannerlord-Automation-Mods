@@ -141,7 +141,10 @@ namespace PartyManager.Helpers
                     var role = TroopClassifier.TroopRoleClassifier.Classify(c.Character);
                     bool isMountedRole = role == TroopClassifier.TroopRole.MeleeCavalry ||
                                          role == TroopClassifier.TroopRole.HorseArcher ||
-                                         role == TroopClassifier.TroopRole.MountedSkirmisher;
+                                         role == TroopClassifier.TroopRole.MountedSkirmisher ||
+                                         role == TroopClassifier.TroopRole.Lancer ||
+                                         role == TroopClassifier.TroopRole.MountedCrossbowman ||
+                                         role == TroopClassifier.TroopRole.MountedSlinger;
                     if (isMountedRole)
                     {
                         baseScore += 50;

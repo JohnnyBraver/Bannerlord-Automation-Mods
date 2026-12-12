@@ -22,7 +22,11 @@ namespace PartyManager.Filters
             HorseArcher = 1 << 7,
             PikeInfantry = 1 << 8,
             SpearInfantry = 1 << 9,
-            MountedSkirmisher = 1 << 10
+            MountedSkirmisher = 1 << 10,
+            Lancer = 1 << 11,
+            Slinger = 1 << 12,
+            MountedCrossbowman = 1 << 13,
+            MountedSlinger = 1 << 14
         }
 
         private enum UnifiedPolicy
@@ -209,6 +213,10 @@ namespace PartyManager.Filters
                 case TroopClassifier.TroopRole.PikeInfantry: return RecruitmentRole.PikeInfantry;
                 case TroopClassifier.TroopRole.SpearInfantry: return RecruitmentRole.SpearInfantry;
                 case TroopClassifier.TroopRole.MountedSkirmisher: return RecruitmentRole.MountedSkirmisher;
+                case TroopClassifier.TroopRole.Lancer: return RecruitmentRole.Lancer;
+                case TroopClassifier.TroopRole.Slinger: return RecruitmentRole.Slinger;
+                case TroopClassifier.TroopRole.MountedCrossbowman: return RecruitmentRole.MountedCrossbowman;
+                case TroopClassifier.TroopRole.MountedSlinger: return RecruitmentRole.MountedSlinger;
                 default: return RecruitmentRole.None;
             }
         }
@@ -226,7 +234,11 @@ namespace PartyManager.Filters
                 roles.HasFlag(RecruitmentRole.HorseArcher) && settings.RecruitHorseArchers ||
                 roles.HasFlag(RecruitmentRole.PikeInfantry) && settings.RecruitPikeInfantry ||
                 roles.HasFlag(RecruitmentRole.SpearInfantry) && settings.RecruitSpearInfantry ||
-                roles.HasFlag(RecruitmentRole.MountedSkirmisher) && settings.RecruitMountedSkirmisher;
+                roles.HasFlag(RecruitmentRole.MountedSkirmisher) && settings.RecruitMountedSkirmisher ||
+                roles.HasFlag(RecruitmentRole.Lancer) && settings.RecruitLancers ||
+                roles.HasFlag(RecruitmentRole.Slinger) && settings.RecruitSlingers ||
+                roles.HasFlag(RecruitmentRole.MountedCrossbowman) && settings.RecruitMountedCrossbowmen ||
+                roles.HasFlag(RecruitmentRole.MountedSlinger) && settings.RecruitMountedSlingers;
         }
 
         private static void WriteLog(string prefix, bool result, List<string> lines)
