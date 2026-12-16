@@ -24,6 +24,11 @@ This mod will handle party configuration, troop recruitment, mounts management, 
    - **Herding Protection**: Automatically sells excess livestock/mounts when entering a town to prevent triggering the "herding speed penalty" (triggered when herd size > party size).
    - Loss limit settings to prevent selling animals at extreme losses unless herding penalty is severe.
 
+## Roadmap
+
+- **Mount buying and pricing.** Review ordinary riding mounts and troop-upgrade mounts separately. Test the same cheap breed with and without a pricier breed in stock, as well as an urgent upgrade with only a discounted premium breed available. The current category comparison can change when the assortment changes. Explore a simpler policy grounded in vanilla prices, the party's need, and what the player can see.
+- **Settings and UI.** Review the MCM layout and labels for food, riding mounts, upgrade purchases, and herding. Make the differences between inventory targets, price references, and spend profiles clear. Verify that saved settings carry over and each control produces the behavior its label describes.
+
 ## Integration with SettlementAutomationCore
 
 ```csharp

@@ -40,42 +40,37 @@ namespace PartyManager
         }
     }
 
+    internal sealed class UpgradeMountNeed
+    {
+        public string CategoryId { get; }
+        public int Target { get; }
+        public int Held { get; }
+
+        public UpgradeMountNeed(string categoryId, int target, int held)
+        {
+            CategoryId = categoryId;
+            Target = target;
+            Held = held;
+        }
+    }
+
     internal sealed class PartyNeedsSnapshot
     {
         public int PartySize { get; }
         public int Infantry { get; }
         public int RidingMounts { get; }
-        public int UpgradeMounts { get; }
-        public int CurrentMountedTroops { get; }
-        public int TroopsWithMountedUpgrade { get; }
-        public int CavalryFinalTierUpgradeTroops { get; }
-        public int TroopsWithFinalMountedUpgrade { get; }
+        public int? LowestOrdinaryMountTier { get; }
+        public IReadOnlyList<UpgradeMountNeed> UpgradeMountNeeds { get; }
         public IReadOnlyList<string> KnownFoodItemIds { get; }
 
-        public PartyNeedsSnapshot(int partySize, int infantry, int ridingMounts, IEnumerable<string> knownFoodItemIds)
-            : this(partySize, infantry, ridingMounts, 0, 0, 0, 0, 0, knownFoodItemIds)
-        {
-        }
-
-        public PartyNeedsSnapshot(
-            int partySize,
-            int infantry,
-            int ridingMounts,
-            int upgradeMounts,
-            int currentMountedTroops,
-            int troopsWithMountedUpgrade,
-            int cavalryFinalTierUpgradeTroops,
-            int troopsWithFinalMountedUpgrade,
-            IEnumerable<string> knownFoodItemIds)
+        public PartyNeedsSnapshot(int partySize, int infantry, int ridingMounts, IEnumerable<string> knownFoodItemIds,
+            int? lowestOrdinaryMountTier = null, IReadOnlyList<UpgradeMountNeed>? upgradeMountNeeds = null)
         {
             PartySize = partySize;
             Infantry = infantry;
             RidingMounts = ridingMounts;
-            UpgradeMounts = upgradeMounts;
-            CurrentMountedTroops = currentMountedTroops;
-            TroopsWithMountedUpgrade = troopsWithMountedUpgrade;
-            CavalryFinalTierUpgradeTroops = cavalryFinalTierUpgradeTroops;
-            TroopsWithFinalMountedUpgrade = troopsWithFinalMountedUpgrade;
+            LowestOrdinaryMountTier = lowestOrdinaryMountTier;
+            UpgradeMountNeeds = upgradeMountNeeds ?? Array.Empty<UpgradeMountNeed>();
             KnownFoodItemIds = (knownFoodItemIds ?? Enumerable.Empty<string>())
                 .Where(id => !string.IsNullOrWhiteSpace(id))
                 .Distinct(StringComparer.Ordinal)
@@ -130,56 +125,27 @@ namespace PartyManager
                     5));
             }
 
-            if (options.AutoBuyMounts && snapshot.Infantry > 0)
+            if (options.AutoBuyMounts && snapshot.Infantry > snapshot.RidingMounts)
             {
-                int missing = snapshot.Infantry - snapshot.RidingMounts;
-                if (missing > 0)
-                {
-                    requests.Add(AutomationRequest.ForInventoryTarget(
-                        "PartyManager",
-                        RequestType.ItemCategory,
-                        "Horse",
-                        snapshot.Infantry,
-                        options.RidingMountProfile,
-                        CalculateMountPriority(snapshot.Infantry, snapshot.RidingMounts),
-                        itemCategoryIds: new[] { "horse" },
-                        priceReference: GetMountPriceReference(options.MountPriceReferenceMode)));
-                }
+                requests.Add(AutomationRequest.ForRidingMountTarget(
+                    "PartyManager", snapshot.Infantry, options.RidingMountProfile,
+                    CalculateMountPriority(snapshot.Infantry, snapshot.RidingMounts),
+                    snapshot.LowestOrdinaryMountTier ?? int.MaxValue,
+                    GetMountPriceReference(options.MountPriceReferenceMode)));
+            }
 
-                int upgradeTarget = CalculateUpgradeMountTarget(snapshot, options.UpgradeMountPurchaseMode);
-                int missingUpgradeMounts = upgradeTarget - snapshot.UpgradeMounts;
-                if (missingUpgradeMounts > 0)
+            if (options.UpgradeMountPurchaseMode != UpgradeMountPurchaseMode.Never)
+            {
+                foreach (var need in snapshot.UpgradeMountNeeds.Where(need => need.Target > need.Held))
                 {
                     requests.Add(AutomationRequest.ForInventoryTarget(
-                        "PartyManager",
-                        RequestType.ItemCategory,
-                        "Horse",
-                        upgradeTarget,
-                        options.UpgradeMountProfile,
-                        CalculateMountPriority(upgradeTarget, snapshot.UpgradeMounts),
-                        itemCategoryIds: new[] { "war_horse" },
+                        "PartyManager", RequestType.ItemCategory, "Horse", need.Target, options.UpgradeMountProfile,
+                        CalculateMountPriority(need.Target, need.Held), itemCategoryIds: new[] { need.CategoryId },
                         priceReference: GetMountPriceReference(options.MountPriceReferenceMode)));
                 }
             }
 
             return requests;
-        }
-
-        public static int CalculateUpgradeMountTarget(PartyNeedsSnapshot snapshot, UpgradeMountPurchaseMode mode)
-        {
-            if (snapshot == null)
-            {
-                return 0;
-            }
-
-            return mode switch
-            {
-                UpgradeMountPurchaseMode.CurrentMountedTroops => snapshot.CurrentMountedTroops,
-                UpgradeMountPurchaseMode.AnyTroopWithMountedUpgrade => snapshot.TroopsWithMountedUpgrade,
-                UpgradeMountPurchaseMode.CavalryToFinalTier => snapshot.CavalryFinalTierUpgradeTroops,
-                UpgradeMountPurchaseMode.AnyTroopToFinalMountedTier => snapshot.TroopsWithFinalMountedUpgrade,
-                _ => 0
-            };
         }
 
         private static RequestPriceReference GetMountPriceReference(MountPriceReferenceMode mode)

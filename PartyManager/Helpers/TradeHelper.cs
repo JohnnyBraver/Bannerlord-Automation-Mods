@@ -119,118 +119,103 @@ namespace PartyManager.Helpers
             if (partySize <= 0) return;
 
             AnimalCalculator.CalculatePartyAnimals(party, out int infantry, out _, out int riding, out _, out _, out _, out _, out _);
-            var mountDemand = CalculateMountDemand(party);
+            var options = PartyNeedsOptions.FromSettings(settings);
+            var upgradeMode = options.UpgradeMountPurchaseMode;
+            var saleableMounts = options.AutoBuyMounts || upgradeMode != UpgradeMountPurchaseMode.Never
+                ? MBObjectManager.Instance.GetObjectTypeList<ItemObject>()
+                    .Where(item => item != null && IsRidingMount(item) && !item.NotMerchandise && !item.IsUniqueItem)
+                    .ToList()
+                : new List<ItemObject>();
+            int? lowestOrdinaryMountTier = saleableMounts
+                .Where(item => string.Equals(item.ItemCategory?.StringId, "horse", StringComparison.OrdinalIgnoreCase))
+                .Select(item => (int?)item.Tier)
+                .Min();
             var snapshot = new PartyNeedsSnapshot(
-                partySize,
-                infantry,
-                riding,
-                CountUpgradeMounts(party),
-                mountDemand.CurrentMountedTroops,
-                mountDemand.TroopsWithMountedUpgrade,
-                mountDemand.CavalryFinalTierUpgradeTroops,
-                mountDemand.TroopsWithFinalMountedUpgrade,
-                GetKnownFoodItems().Select(item => item.StringId));
-            var requests = PartyNeedsPlanner.BuildRequests(snapshot, PartyNeedsOptions.FromSettings(settings));
+                partySize, infantry, riding, GetKnownFoodItems().Select(item => item.StringId),
+                lowestOrdinaryMountTier, GetUpgradeMountNeeds(party, upgradeMode, saleableMounts));
+
+            var requests = PartyNeedsPlanner.BuildRequests(snapshot, options);
             foreach (var request in requests)
             {
                 AutomationRegistry.RegisterRequest(request);
             }
         }
 
-        private static int CountUpgradeMounts(MobileParty party)
+        private static bool IsRidingMount(ItemObject item) =>
+            item.IsMountable && item.HorseComponent != null && !item.HorseComponent.IsPackAnimal;
+
+        private static IReadOnlyList<UpgradeMountNeed> GetUpgradeMountNeeds(
+            MobileParty party, UpgradeMountPurchaseMode mode, IReadOnlyList<ItemObject> saleableMounts)
         {
-            if (party?.ItemRoster == null) return 0;
+            if (mode == UpgradeMountPurchaseMode.Never) return Array.Empty<UpgradeMountNeed>();
 
-            int count = 0;
-            for (int i = 0; i < party.ItemRoster.Count; i++)
-            {
-                var element = party.ItemRoster.GetElementCopyAtIndex(i);
-                var item = element.EquipmentElement.Item;
-                if (item != null &&
-                    element.Amount > 0 &&
-                    item.IsMountable &&
-                    item.HorseComponent != null &&
-                    !item.HorseComponent.IsPackAnimal &&
-                    string.Equals(item.ItemCategory?.StringId, "war_horse", StringComparison.OrdinalIgnoreCase))
-                {
-                    count += element.Amount;
-                }
-            }
-
-            return count;
-        }
-
-        private static MountDemandCounts CalculateMountDemand(MobileParty party)
-        {
-            var counts = new MountDemandCounts();
-            if (party?.MemberRoster == null) return counts;
-
+            var mountCategories = new HashSet<ItemCategory>(saleableMounts.Select(item => item.ItemCategory));
+            var targets = new Dictionary<ItemCategory, int>();
             for (int i = 0; i < party.MemberRoster.Count; i++)
             {
                 var element = party.MemberRoster.GetElementCopyAtIndex(i);
                 var troop = element.Character;
-                int number = element.Number;
-                if (troop == null || troop.IsHero || number <= 0)
-                {
-                    continue;
-                }
+                if (troop == null || troop.IsHero || element.Number <= 0) continue;
 
-                bool isMounted = troop.IsMounted;
-                bool hasMountedUpgrade = HasMountedUpgrade(troop);
-                bool hasFinalMountedUpgrade = HasFinalMountedUpgrade(troop);
-
-                if (isMounted)
-                {
-                    counts.CurrentMountedTroops += number;
-                }
-                if (hasMountedUpgrade)
-                {
-                    counts.TroopsWithMountedUpgrade += number;
-                }
-                if (isMounted && hasFinalMountedUpgrade)
-                {
-                    counts.CavalryFinalTierUpgradeTroops += number;
-                }
-                if (hasFinalMountedUpgrade)
-                {
-                    counts.TroopsWithFinalMountedUpgrade += number;
-                }
+                var category = GetNextUpgradeMountCategory(troop, mode, mountCategories);
+                if (category == null) continue;
+                targets.TryGetValue(category, out int target);
+                targets[category] = target + element.Number;
             }
 
-            return counts;
-        }
-
-        private static bool HasMountedUpgrade(CharacterObject troop)
-        {
-            if (troop?.UpgradeTargets == null) return false;
-
-            foreach (var target in troop.UpgradeTargets)
+            var heldByCategory = new Dictionary<ItemCategory, int>();
+            for (int i = 0; i < party.ItemRoster.Count; i++)
             {
-                if (target == null) continue;
-                if (target.IsMounted || HasMountedUpgrade(target))
+                var element = party.ItemRoster.GetElementCopyAtIndex(i);
+                var item = element.EquipmentElement.Item;
+                if (item == null || !IsRidingMount(item) || item.ItemCategory == null || !targets.ContainsKey(item.ItemCategory)) continue;
+
+                heldByCategory.TryGetValue(item.ItemCategory, out int held);
+                heldByCategory[item.ItemCategory] = held + element.Amount;
+            }
+
+            return targets.OrderBy(pair => pair.Key.StringId, StringComparer.Ordinal)
+                .Select(pair => new UpgradeMountNeed(pair.Key.StringId, pair.Value,
+                    heldByCategory.TryGetValue(pair.Key, out int held) ? held : 0))
+                .ToList();
+        }
+
+        internal static ItemCategory? GetNextUpgradeMountCategory(
+            CharacterObject troop, UpgradeMountPurchaseMode mode, HashSet<ItemCategory> mountCategories)
+        {
+            bool mountedOnly = mode == UpgradeMountPurchaseMode.CurrentMountedTroops ||
+                mode == UpgradeMountPurchaseMode.CavalryToFinalTier;
+            if (mode == UpgradeMountPurchaseMode.Never || (mountedOnly && !troop.IsMounted)) return null;
+
+            bool finalMountedOnly = mode == UpgradeMountPurchaseMode.CavalryToFinalTier ||
+                mode == UpgradeMountPurchaseMode.AnyTroopToFinalMountedTier;
+            var pending = new Queue<CharacterObject>();
+            var seen = new HashSet<CharacterObject> { troop };
+            pending.Enqueue(troop);
+            while (pending.Count > 0)
+            {
+                var current = pending.Dequeue();
+                foreach (var target in current.UpgradeTargets ?? Array.Empty<CharacterObject>())
                 {
-                    return true;
+                    if (target == null || !seen.Add(target)) continue;
+                    if (finalMountedOnly && !HasMountedLeaf(target, new HashSet<CharacterObject>())) continue;
+
+                    // Prefer the nearest applicable upgrade, using vanilla target order for ties.
+                    var category = target.UpgradeRequiresItemFromCategory;
+                    if (category != null && mountCategories.Contains(category)) return category;
+                    pending.Enqueue(target);
                 }
             }
 
-            return false;
+            return null;
         }
 
-        private static bool HasFinalMountedUpgrade(CharacterObject troop)
+        private static bool HasMountedLeaf(CharacterObject troop, HashSet<CharacterObject> seen)
         {
-            if (troop == null) return false;
-
-            var leafTroops = new List<CharacterObject>();
-            SettlementAutomationCore.Helpers.TroopHelper.GetLeafTroops(troop, leafTroops);
-            return leafTroops.Any(leaf => leaf != null && leaf.IsMounted);
-        }
-
-        private class MountDemandCounts
-        {
-            public int CurrentMountedTroops { get; set; }
-            public int TroopsWithMountedUpgrade { get; set; }
-            public int CavalryFinalTierUpgradeTroops { get; set; }
-            public int TroopsWithFinalMountedUpgrade { get; set; }
+            if (!seen.Add(troop)) return false;
+            var targets = troop.UpgradeTargets;
+            if (targets == null || targets.All(target => target == null)) return troop.IsMounted;
+            return targets.Any(target => target != null && HasMountedLeaf(target, seen));
         }
 
         private static List<ItemObject> GetKnownFoodItems()

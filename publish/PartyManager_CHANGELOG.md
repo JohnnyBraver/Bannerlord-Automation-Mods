@@ -1,5 +1,11 @@
 # Changelog - Party Manager
 
+## [v0.8.0] - Unreleased
+
+- Credits all owned riding mounts toward the movement target and limits speed purchases to the lowest ordinary mount tier.
+- Uses the mount category required by the next eligible troop upgrade. Existing mount buying and baseline selections carry over to market-based pricing.
+- Requires Settlement Automation Core v0.7.0 or newer.
+
 ## [v0.7.1] - 2026-12-12
 
 ### Changed

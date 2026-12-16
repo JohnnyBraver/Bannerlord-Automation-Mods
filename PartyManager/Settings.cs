@@ -258,8 +258,8 @@ namespace PartyManager
 
         private static readonly IReadOnlyList<MountPriceReferenceOption> MountPriceReferenceOptions = new List<MountPriceReferenceOption>
         {
-            new MountPriceReferenceOption("Mount Category Average", MountPriceReferenceMode.MountCategoryAverage),
-            new MountPriceReferenceOption("Exact Horse Value", MountPriceReferenceMode.ExactHorseValue)
+            new MountPriceReferenceOption("Mount Category Market Average", MountPriceReferenceMode.MountCategoryAverage),
+            new MountPriceReferenceOption("Exact Horse Market Reference", MountPriceReferenceMode.ExactHorseValue)
         };
 
         private static readonly IReadOnlyList<PostBattleSlaughterOption> PostBattleSlaughterOptions = new List<PostBattleSlaughterOption>
@@ -521,7 +521,7 @@ namespace PartyManager
             new Dropdown<RequestProfileOption>(RequestProfileOptions.All, RequestProfileOptions.IndexOf(RequestProfile.Opportunistic));
 
         [SettingPropertyDropdown("Mount Price Baseline", RequireRestart = false,
-            HintText = "Choose the price baseline for riding and upgrade-mount purchases: exact horse value or the average of matching mount categories.", Order = 5)]
+            HintText = "Choose a market reference per breed or an average for the eligible category of each riding and upgrade-mount order.", Order = 5)]
         [SettingPropertyGroup("Mounts & Herding", GroupOrder = 8)]
         public Dropdown<MountPriceReferenceOption> MountPriceReferenceDropdown { get; set; } =
             new Dropdown<MountPriceReferenceOption>(MountPriceReferenceOptions, 0);

@@ -1,4 +1,9 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.Serialization;
+using PartyManager.Helpers;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core;
 using PartyManager;
 using SettlementAutomationCore;
 using Xunit;
@@ -79,16 +84,8 @@ namespace PartyManager.Tests
         [Fact]
         public void BuildRequests_DoesNotBuyUpgradeMountsByDefault()
         {
-            var snapshot = new PartyNeedsSnapshot(
-                partySize: 30,
-                infantry: 10,
-                ridingMounts: 5,
-                upgradeMounts: 0,
-                currentMountedTroops: 8,
-                troopsWithMountedUpgrade: 18,
-                cavalryFinalTierUpgradeTroops: 8,
-                troopsWithFinalMountedUpgrade: 18,
-                knownFoodItemIds: Enumerable.Empty<string>());
+            var snapshot = new PartyNeedsSnapshot(30, 10, 5, Enumerable.Empty<string>(),
+                upgradeMountNeeds: new[] { new UpgradeMountNeed("war_horse", 8, 0) });
             var options = DefaultOptions();
             options.AutoBuyFood = false;
 
@@ -101,16 +98,8 @@ namespace PartyManager.Tests
         [Fact]
         public void BuildRequests_AddsHighTierMountRequestWhenUpgradePolicyAllowsIt()
         {
-            var snapshot = new PartyNeedsSnapshot(
-                partySize: 30,
-                infantry: 10,
-                ridingMounts: 10,
-                upgradeMounts: 2,
-                currentMountedTroops: 8,
-                troopsWithMountedUpgrade: 18,
-                cavalryFinalTierUpgradeTroops: 8,
-                troopsWithFinalMountedUpgrade: 18,
-                knownFoodItemIds: Enumerable.Empty<string>());
+            var snapshot = new PartyNeedsSnapshot(30, 0, 0, Enumerable.Empty<string>(),
+                upgradeMountNeeds: new[] { new UpgradeMountNeed("war_horse", 8, 2) });
             var options = DefaultOptions();
             options.AutoBuyFood = false;
             options.UpgradeMountPurchaseMode = UpgradeMountPurchaseMode.CurrentMountedTroops;
@@ -124,26 +113,52 @@ namespace PartyManager.Tests
             Assert.Equal(RequestPriceReference.CategoryAverageValue, request.PriceReference);
         }
 
-        [Theory]
-        [InlineData(UpgradeMountPurchaseMode.Never, 0)]
-        [InlineData(UpgradeMountPurchaseMode.CurrentMountedTroops, 8)]
-        [InlineData(UpgradeMountPurchaseMode.AnyTroopWithMountedUpgrade, 18)]
-        [InlineData(UpgradeMountPurchaseMode.CavalryToFinalTier, 6)]
-        [InlineData(UpgradeMountPurchaseMode.AnyTroopToFinalMountedTier, 20)]
-        public void CalculateUpgradeMountTarget_UsesSelectedBucket(UpgradeMountPurchaseMode mode, int expected)
+        [Fact]
+        public void BuildRequests_UsesVanillaUpgradeCategoriesAndExistingPriceSelection()
         {
-            var snapshot = new PartyNeedsSnapshot(
-                partySize: 30,
-                infantry: 10,
-                ridingMounts: 10,
-                upgradeMounts: 0,
-                currentMountedTroops: 8,
-                troopsWithMountedUpgrade: 18,
-                cavalryFinalTierUpgradeTroops: 6,
-                troopsWithFinalMountedUpgrade: 20,
-                knownFoodItemIds: Enumerable.Empty<string>());
+            var snapshot = new PartyNeedsSnapshot(30, 10, 10, Enumerable.Empty<string>(),
+                upgradeMountNeeds: new[]
+                {
+                    new UpgradeMountNeed("horse", 8, 2),
+                    new UpgradeMountNeed("war_horse", 3, 3)
+                });
+            var options = DefaultOptions();
+            options.AutoBuyFood = false;
+            options.AutoBuyMounts = false;
+            options.UpgradeMountPurchaseMode = UpgradeMountPurchaseMode.AnyTroopWithMountedUpgrade;
+            options.MountPriceReferenceMode = MountPriceReferenceMode.ExactHorseValue;
 
-            Assert.Equal(expected, PartyNeedsPlanner.CalculateUpgradeMountTarget(snapshot, mode));
+            var request = PartyNeedsPlanner.BuildRequests(snapshot, options).Single();
+
+            Assert.Equal("horse", request.ItemCategoryIds.Single());
+            Assert.Equal(RequestPriceReference.ExactItemValue, request.PriceReference);
+            Assert.Equal(8, request.Quantity);
+        }
+
+        [Fact]
+        public void UpgradeBuying_UsesNearestVanillaMountRequirement()
+        {
+            var ordinary = (ItemCategory)FormatterServices.GetUninitializedObject(typeof(ItemCategory));
+            var warHorse = (ItemCategory)FormatterServices.GetUninitializedObject(typeof(ItemCategory));
+            var laterUpgrade = Troop(warHorse);
+            var longerBranch = Troop(null, laterUpgrade);
+            var ordinaryUpgrade = Troop(ordinary);
+            var recruit = Troop(null, longerBranch, ordinaryUpgrade);
+            var mountCategories = new HashSet<ItemCategory> { ordinary, warHorse };
+
+            Assert.Same(ordinary, TradeHelper.GetNextUpgradeMountCategory(recruit,
+                UpgradeMountPurchaseMode.AnyTroopWithMountedUpgrade, mountCategories));
+            Assert.Null(TradeHelper.GetNextUpgradeMountCategory(recruit, UpgradeMountPurchaseMode.Never, mountCategories));
+        }
+
+        private static CharacterObject Troop(ItemCategory? requirement, params CharacterObject[] targets)
+        {
+            var troop = (CharacterObject)FormatterServices.GetUninitializedObject(typeof(CharacterObject));
+            typeof(CharacterObject).GetProperty(nameof(CharacterObject.UpgradeRequiresItemFromCategory))!
+                .SetValue(troop, requirement, null);
+            typeof(CharacterObject).GetProperty(nameof(CharacterObject.UpgradeTargets))!
+                .SetValue(troop, targets, null);
+            return troop;
         }
 
         private static PartyNeedsOptions DefaultOptions()
