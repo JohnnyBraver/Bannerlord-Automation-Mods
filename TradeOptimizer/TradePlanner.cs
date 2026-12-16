@@ -238,7 +238,8 @@ namespace TradeOptimizer
                         totalGoldGained,
                         startPrice,
                         currentPrice,
-                        PricingService.GetWorldAveragePrice(stack.EquipmentElement),
+                        settings.PricingReference == PricingReferenceMode.AlwaysLocal
+                            ? baseReferencePrice : PricingService.GetWorldAveragePrice(stack.EquipmentElement),
                         0f,
                         isLoot));
                 }
@@ -579,7 +580,9 @@ namespace TradeOptimizer
                 swapPrice,
                 swapPrice,
                 swapPrice,
-                PricingService.GetWorldAveragePrice(swapStack.EquipmentElement),
+                request.Settings.PricingReference == PricingReferenceMode.AlwaysLocal
+                    ? snapshot.GetSellReferencePrice(swapStack.IdentityKey)
+                    : PricingService.GetWorldAveragePrice(swapStack.EquipmentElement),
                 swapCandidate.ProfitDensity,
                 isLoot: false,
                 isMarginSwap: true));
@@ -700,6 +703,8 @@ namespace TradeOptimizer
                 }
 
                 float ownAvgPrice = snapshot.GetSellReferencePrice(ownStack.IdentityKey);
+                if (request.Settings.PricingReference == PricingReferenceMode.AlwaysLocal && ownAvgPrice <= 0f)
+                    continue;
                 float ownWeightDivisor = ownStack.Weight > 0.01f ? ownStack.Weight : 0.01f;
                 float ownFutureProfitDensity = (ownAvgPrice - ownSellPrice) / ownWeightDivisor;
                 var candidate = new SwapCandidate(ownStack, ownFutureProfitDensity, ownSellPrice);

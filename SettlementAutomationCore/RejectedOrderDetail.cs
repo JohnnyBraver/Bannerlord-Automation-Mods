@@ -14,7 +14,8 @@ namespace SettlementAutomationCore
         GoldReserveBreach,
         CargoCapacityExceeded,
         HerdingLimitExceeded,
-        NoAffordableMatchingStock
+        NoAffordableMatchingStock,
+        MarketPriceReferenceUnavailable
     }
 
     public sealed class RejectedOrderDetail

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using TaleWorlds.Core;
 
 namespace SettlementAutomationCore
 {
@@ -46,64 +45,16 @@ namespace SettlementAutomationCore
             return System.Math.Max(minimumGoldReserve, dailyWage * minDaysExpensesToKeep);
         }
 
-        public static bool IsPriceAllowedForRequest(
-            AutomationRequest request,
-            ItemObject item,
-            int price,
-            float essentialPriceLimitMultiplier,
-            float routinePriceLimitMultiplier,
-            float opportunisticPriceLimitMultiplier)
+        public static float? GetPriceLimitMultiplier(RequestProfile profile, float essentialPriceLimitMultiplier,
+            float routinePriceLimitMultiplier, float opportunisticPriceLimitMultiplier)
         {
-            if (item == null) return false;
-
-            return IsPriceAllowedForProfile(
-                request.Profile,
-                item.Value,
-                price,
-                essentialPriceLimitMultiplier,
-                routinePriceLimitMultiplier,
-                opportunisticPriceLimitMultiplier);
-        }
-
-        public static bool IsPriceAllowedForRequest(
-            AutomationRequest request,
-            int referenceValue,
-            int price,
-            float essentialPriceLimitMultiplier,
-            float routinePriceLimitMultiplier,
-            float opportunisticPriceLimitMultiplier)
-        {
-            return IsPriceAllowedForProfile(
-                request.Profile,
-                referenceValue,
-                price,
-                essentialPriceLimitMultiplier,
-                routinePriceLimitMultiplier,
-                opportunisticPriceLimitMultiplier);
-        }
-
-        public static bool IsPriceAllowedForProfile(
-            RequestProfile profile,
-            int itemValue,
-            int price,
-            float essentialPriceLimitMultiplier,
-            float routinePriceLimitMultiplier,
-            float opportunisticPriceLimitMultiplier)
-        {
-            float? maxMultiplier = profile switch
+            return profile switch
             {
                 RequestProfile.Essential => essentialPriceLimitMultiplier,
                 RequestProfile.Routine => routinePriceLimitMultiplier,
                 RequestProfile.Opportunistic => opportunisticPriceLimitMultiplier,
                 _ => null
             };
-
-            if (maxMultiplier == null || itemValue <= 0)
-            {
-                return true;
-            }
-
-            return price <= itemValue * maxMultiplier.Value;
         }
 
         public static string DescribeRequest(AutomationRequest request)

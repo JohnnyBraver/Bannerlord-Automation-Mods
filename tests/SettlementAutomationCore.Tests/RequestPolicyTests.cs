@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using SettlementAutomationCore;
 using SettlementAutomationCore.Helpers;
+using SettlementAutomationCore.Transactions;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.Core;
 using Xunit;
@@ -43,7 +44,84 @@ namespace SettlementAutomationCore.Tests
         [InlineData(RequestProfile.Luxury, 500, true)]
         public void IsPriceAllowedForProfile_AppliesCapsToEssentialRoutineAndOpportunistic(RequestProfile profile, int price, bool expected)
         {
-            Assert.Equal(expected, RequestPolicy.IsPriceAllowedForProfile(profile, 100, price, 1.5f, 1.5f, 1.1f));
+            float? multiplier = RequestPolicy.GetPriceLimitMultiplier(profile, 1.5f, 1.5f, 1.1f);
+            var reference = new MarketPriceReference(100, 120, "test reference");
+            Assert.Equal(expected, !multiplier.HasValue || price <= reference.GetVerifiedCap(multiplier.Value));
+        }
+
+        [Fact]
+        public void MarketReference_NearAverageUsesTheVisibleBand()
+        {
+            var below = PlayerMarketPricing.FromTooltip(130, -0.19f);
+            var above = PlayerMarketPricing.FromTooltip(130, 0.29f);
+
+            Assert.NotNull(below);
+            Assert.NotNull(above);
+            Assert.Equal(100, below!.Minimum, 6);
+            Assert.Equal(below.Minimum, above!.Minimum);
+            Assert.Equal(162.5, above.Maximum, 6);
+        }
+
+        [Theory]
+        [InlineData(75, -0.248f, -0.251f, 0.755)]
+        [InlineData(140, 0.398f, 0.401f, 1.405)]
+        public void MarketReference_UsesTheRoundedTooltipAndConservativeBound(
+            int quote, float firstDeviation, float secondDeviation, double maximumPriceFactor)
+        {
+            var first = PlayerMarketPricing.FromTooltip(quote, firstDeviation);
+            var second = PlayerMarketPricing.FromTooltip(quote, secondDeviation);
+
+            Assert.NotNull(first);
+            Assert.NotNull(second);
+            Assert.Equal(quote / maximumPriceFactor, first!.Minimum, 6);
+            Assert.Equal(first.Minimum, second!.Minimum);
+        }
+
+        [Fact]
+        public void MarketReference_VillageQuoteWithBoundTownDiscountCanMeetCap()
+        {
+            var reference = PlayerMarketPricing.FromTooltip(75, -0.28f, "village quote 75d, test town");
+
+            Assert.NotNull(reference);
+            Assert.Contains("bound-town tooltip", reference!.Source);
+            Assert.Equal(74 / 0.725, reference.Minimum, 6);
+            Assert.True(75 <= reference.GetVerifiedCap(0.75f));
+        }
+
+        [Fact]
+        public void MarketReference_VillageGoldTooltipDoesNotBypassRoutineCap()
+        {
+            var reference = PlayerMarketPricing.FromTooltip(130, 0.1f, "village quote 130d, test town");
+
+            Assert.NotNull(reference);
+            Assert.Equal(129 / 1.30, reference!.Minimum, 6);
+            Assert.True(130 > reference.GetVerifiedCap(1.25f));
+        }
+
+        [Fact]
+        public void MarketReference_RequiresPlayerPriceEvidence()
+        {
+            Assert.Null(PlayerMarketPricing.FromTooltip(0, -0.25f));
+            Assert.Null(PlayerMarketPricing.Average(Array.Empty<MarketPriceReference>()));
+        }
+
+        [Fact]
+        public void MarketReference_VillageSellUsesTheUpperRoundedQuoteBound()
+        {
+            var reference = PlayerMarketPricing.FromTooltip(100, 0.40f, "village sell", isSelling: true);
+
+            Assert.NotNull(reference);
+            Assert.Equal(101 / 1.395, reference!.Maximum, 6);
+        }
+
+        [Theory]
+        [InlineData(50, 200, false, true)]
+        [InlineData(50, 200, true, false)]
+        [InlineData(100, 200, true, true)]
+        [InlineData(100, 105, true, false)]
+        public void MarketReference_RumorUsesTheSideVanillaDisplays(int buy, int sell, bool isSelling, bool expected)
+        {
+            Assert.Equal(expected, PlayerMarketPricing.IsVisibleRumorQuote(buy, sell, 100, 100, isSelling));
         }
 
         [Fact]

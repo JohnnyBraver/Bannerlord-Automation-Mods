@@ -95,6 +95,7 @@ namespace SettlementAutomationCore
         public IReadOnlyList<string> ItemCategoryIds { get; }
         public RequestPriceReference PriceReference { get; }
         public IReadOnlyList<InventoryItemView> MarketCandidates { get; }
+        private int? MaximumRidingMountTier { get; }
 
         private AutomationRequest(
             string requestorId,
@@ -108,7 +109,8 @@ namespace SettlementAutomationCore
             int explicitGoldReserve,
             IEnumerable<string>? itemCategoryIds = null,
             RequestPriceReference priceReference = RequestPriceReference.ExactItemValue,
-            IReadOnlyList<InventoryItemView>? marketCandidates = null)
+            IReadOnlyList<InventoryItemView>? marketCandidates = null,
+            int? maximumRidingMountTier = null)
         {
             RequestorId = requestorId;
             Type = type;
@@ -125,6 +127,7 @@ namespace SettlementAutomationCore
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             PriceReference = priceReference;
+            MaximumRidingMountTier = maximumRidingMountTier;
             MarketCandidates = marketCandidates ?? new List<InventoryItemView>();
         }
 
@@ -157,6 +160,19 @@ namespace SettlementAutomationCore
                 explicitGoldReserve,
                 itemCategoryIds,
                 priceReference);
+        }
+
+        public static AutomationRequest ForRidingMountTarget(
+            string requestorId,
+            int desiredCount,
+            RequestProfile profile,
+            int priority,
+            int maximumMountTier,
+            RequestPriceReference priceReference)
+        {
+            return new AutomationRequest(requestorId, RequestType.ItemCategory, "Horse", desiredCount,
+                RequestQuantityMode.DesiredInventoryCount, profile, priority, BudgetPolicyKind.CoreReserve, 0,
+                new[] { "horse" }, priceReference, maximumRidingMountTier: maximumMountTier);
         }
 
         public static AutomationRequest ForMarketItems(
@@ -210,7 +226,9 @@ namespace SettlementAutomationCore
                 }
                 if (string.Equals(TargetId, "Horse", StringComparison.OrdinalIgnoreCase) || string.Equals(TargetId, "Mount", StringComparison.OrdinalIgnoreCase))
                 {
-                    return item.IsMountable && item.HorseComponent != null && !item.HorseComponent.IsPackAnimal;
+                    return item.IsMountable && item.HorseComponent != null && !item.HorseComponent.IsPackAnimal &&
+                        (!MaximumRidingMountTier.HasValue || ((int)item.Tier <= MaximumRidingMountTier.Value &&
+                            !item.NotMerchandise && !item.IsUniqueItem));
                 }
                 if (string.Equals(TargetId, "PackAnimal", StringComparison.OrdinalIgnoreCase))
                 {
@@ -236,6 +254,15 @@ namespace SettlementAutomationCore
             }
 
             return MatchesItem(item);
+        }
+
+        internal bool MatchesTargetInventory(EquipmentElement equipmentElement)
+        {
+            if (!MaximumRidingMountTier.HasValue) return MatchesEquipmentElement(equipmentElement);
+
+            var item = equipmentElement.Item;
+            return item != null && !item.IsAnimal && item.IsMountable && item.HorseComponent != null &&
+                !item.HorseComponent.IsPackAnimal;
         }
 
         private bool MatchesItemCategory(ItemObject item)

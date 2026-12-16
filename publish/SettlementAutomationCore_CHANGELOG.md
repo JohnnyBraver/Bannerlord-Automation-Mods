@@ -1,5 +1,17 @@
 # Changelog - Settlement Automation Core
 
+## [v0.7.0] - 2026-12-16
+
+### Changed
+
+- **Market-based purchase limits:** Essential, Routine, and Opportunistic requests use vanilla market evidence instead of static item values. The new Purchase Price Reference setting offers Perk-Based and Tooltip Only. Perk-Based also considers eligible buy rumors the player can see. Village orders combine the village's buy quote with the visible price indicator from its trade-bound town.
+- **Purchase execution:** Core checks each unit's quote before buying, respects the request's cap and gold reserve, and reports the amount the party actually spent. If available price evidence cannot verify the cap, Core skips that offer and logs why.
+
+### Added
+
+- **Settlement diagnostics:** Run `settlement_automation.export_settlements` after loading a campaign to export market quotes and stock, recruitment, projects, garrisons, and prisoners. Pass settlement IDs to limit the JSON report to specific settlements.
+- **Shared pricing queries:** Dependent mods can use Core to read vanilla market quotes, Trade perks, and tracked purchase costs while applying their own trade policies.
+
 ## [v0.6.0] - 2026-11-27
 
 ### Changed

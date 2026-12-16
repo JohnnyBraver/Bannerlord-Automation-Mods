@@ -151,7 +151,7 @@ namespace TradeOptimizer
         {
             new PricingReferenceModeOption("Perk-Based (Vanilla-like)", PricingReferenceMode.PerkBased),
             new PricingReferenceModeOption("Always Global (Cheat/Sandbox)", PricingReferenceMode.AlwaysGlobal),
-            new PricingReferenceModeOption("Always Local (Regional)", PricingReferenceMode.AlwaysLocal)
+            new PricingReferenceModeOption("Always Local (Tooltips & Rumors)", PricingReferenceMode.AlwaysLocal)
         };
 
         private static readonly IReadOnlyList<CostBasisModeOption> CostBasisModeOptions = new List<CostBasisModeOption>
@@ -230,7 +230,7 @@ namespace TradeOptimizer
         public int InitialSettlementDaysDelay { get; set; } = 50;
 
         [SettingPropertyDropdown("Pricing Reference Mode", RequireRestart = false,
-            HintText = "Perk-Based: scales with perks. Always Global: uses global average. Always Local: uses local deviation.", Order = 1)]
+            HintText = "Perk-Based: scales with perks. Always Global: uses global average. Always Local: uses only visible price indicators and trade rumors, without requiring a perk.", Order = 1)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public Dropdown<PricingReferenceModeOption> PricingReferenceDropdown { get; set; } =
             new Dropdown<PricingReferenceModeOption>(PricingReferenceModeOptions, 0);

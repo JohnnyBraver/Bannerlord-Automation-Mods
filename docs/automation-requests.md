@@ -35,7 +35,7 @@ After battles, EquipmentManager does not equip immediately when the battle event
 Requests are ordered by `RequestProfile`, then by `Priority` from 9 to 1.
 
 - `Critical`: must-have survival purchases. No price cap.
-- `Essential`: important party needs. No price cap.
+- `Essential`: important party needs. Uses the Core essential price limit.
 - `Routine`: normal maintenance. Uses the Core routine price limit.
 - `Opportunistic`: cheap-only buys. Uses the Core opportunistic price limit.
 - `Luxury`: wanted upgrades. No markup cap, but still constrained by reserve and budget.
@@ -43,6 +43,18 @@ Requests are ordered by `RequestProfile`, then by `Priority` from 9 to 1.
 Priority is only a tie-breaker inside the same profile. The default priority is 5.
 
 Changing a spend mode changes when the request runs and whether Core applies a price cap. It does not bypass gold reserve, cargo capacity, herding limits, missing inventory, or exact market-item validation.
+
+## Market price limits
+
+Core uses the vanilla quote for each purchased unit. For capped profiles it requires a player-visible market reference and applies the profile multiplier to the lowest reference consistent with that evidence. The Perk-Based setting uses visible tooltips and eligible buy rumors. Tooltip Only uses the tooltip comparison. For villages, Core applies the visible deviation from the bound town tooltip to the vanilla village buy quote. That keeps village penalties in the comparison and includes the uncertainty from rounding the quote up. If the available evidence cannot verify the cap, Core skips the candidate and logs the reason.
+
+Party Manager retains the Mount Price Baseline dropdown. Exact Horse Market Reference uses the item's reference. Mount Category Market Average groups supported quotes for eligible breeds in each request's category and gives each observed breed equal weight. Riding and troop-upgrade requests keep separate spend modes.
+
+## Export a settlement snapshot
+
+After loading a campaign, run `settlement_automation.export_settlements` in the Bannerlord developer console. It writes one JSON file under `Documents/Mount and Blade II Bannerlord/Configs/SettlementAutomationCore/Diagnostics`. To export a smaller comparison, append one or more settlement IDs. For a village test, pass the village and trade-bound town IDs together.
+
+The snapshot includes vanilla and Core unit quotes, stock, player-visible item price references, and Core's per-item cap checks. A cap check is a price-only result. It does not simulate request matching, category-wide caps, quantities, or transactions. The snapshot also records projects and their queue, recruitment slots and existing mercenaries, garrisons and prisons, and the player party's resources and rosters. Full-map market inputs are diagnostic data. The command only reads the loaded campaign and does not run providers or commit transfers.
 
 ## Spend Mode Settings
 

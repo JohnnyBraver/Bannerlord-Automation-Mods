@@ -6,6 +6,20 @@ using MCM.Common;
 
 namespace SettlementAutomationCore
 {
+    public sealed class PlayerPricingModeOption
+    {
+        public string Name { get; }
+        public Transactions.PlayerPricingMode Value { get; }
+
+        public PlayerPricingModeOption(string name, Transactions.PlayerPricingMode value)
+        {
+            Name = name;
+            Value = value;
+        }
+
+        public override string ToString() => Name;
+    }
+
     public enum CoreReportingMode
     {
         Off,
@@ -125,9 +139,25 @@ namespace SettlementAutomationCore
         [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
         public int ReserveCarryCapacityPercent { get; set; } = 10;
 
-        private float _essentialPriceLimitMultiplier = 1.50f;
+        [SettingPropertyDropdown("Purchase Price Reference", RequireRestart = false,
+            HintText = "Perk-Based uses the vanilla price indicator and any buy rumors available to your character. Tooltip Only uses the visible price indicator. A capped order can wait if neither source verifies the price.", Order = 3)]
+        [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
+        public Dropdown<PlayerPricingModeOption> PlayerPricingModeDropdown { get; set; } =
+            new Dropdown<PlayerPricingModeOption>(new List<PlayerPricingModeOption>
+            {
+                new PlayerPricingModeOption("Perk-Based (Vanilla)", Transactions.PlayerPricingMode.PerkBased),
+                new PlayerPricingModeOption("Tooltip Only", Transactions.PlayerPricingMode.TooltipOnly)
+            }, 0);
+
+        public Transactions.PlayerPricingMode PlayerPricingMode => PlayerPricingModeDropdown.SelectedValue.Value;
+
+        internal const float DefaultEssentialPriceLimitMultiplier = 1.50f;
+        internal const float DefaultRoutinePriceLimitMultiplier = 1.25f;
+        internal const float DefaultOpportunisticPriceLimitMultiplier = 0.75f;
+
+        private float _essentialPriceLimitMultiplier = DefaultEssentialPriceLimitMultiplier;
         [SettingPropertyFloatingInteger("Essential Request Price Limit", 0.5f, 4.0f, "#0.00", RequireRestart = false,
-            HintText = "Maximum price/value ratio for essential requests. Critical and luxury requests ignore this. Default: 1.50.", Order = 3)]
+            HintText = "Maximum price/market reference ratio for essential requests. Critical and luxury requests ignore this. Default: 1.50.", Order = 4)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
         public float EssentialPriceLimitMultiplier
         {
@@ -135,9 +165,9 @@ namespace SettlementAutomationCore
             set => _essentialPriceLimitMultiplier = (float)System.Math.Round(value / 0.05f) * 0.05f;
         }
 
-        private float _routinePriceLimitMultiplier = 1.25f;
+        private float _routinePriceLimitMultiplier = DefaultRoutinePriceLimitMultiplier;
         [SettingPropertyFloatingInteger("Routine Request Price Limit", 0.5f, 3.0f, "#0.00", RequireRestart = false,
-            HintText = "Maximum price/value ratio for routine requests. Critical and luxury requests ignore this. Default: 1.25.", Order = 4)]
+            HintText = "Maximum price/market reference ratio for routine requests. Critical and luxury requests ignore this. Default: 1.25.", Order = 5)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
         public float RoutinePriceLimitMultiplier
         {
@@ -145,9 +175,9 @@ namespace SettlementAutomationCore
             set => _routinePriceLimitMultiplier = (float)System.Math.Round(value / 0.05f) * 0.05f;
         }
 
-        private float _opportunisticPriceLimitMultiplier = 0.75f;
+        private float _opportunisticPriceLimitMultiplier = DefaultOpportunisticPriceLimitMultiplier;
         [SettingPropertyFloatingInteger("Opportunistic Request Price Limit", 0.25f, 1.5f, "#0.00", RequireRestart = false,
-            HintText = "Maximum price/value ratio for opportunistic requests. Default: 0.75.", Order = 5)]
+            HintText = "Maximum price/market reference ratio for opportunistic requests. Default: 0.75.", Order = 6)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
         public float OpportunisticPriceLimitMultiplier
         {
@@ -156,7 +186,7 @@ namespace SettlementAutomationCore
         }
 
         [SettingPropertyDropdown("Ignore Weight Limit for", RequireRestart = false,
-            HintText = "Allow buying vital items even when party is overburdened. None respects cargo capacity limits. All Requests ignores weight for all prioritized orders. Default: All Requests.", Order = 6)]
+            HintText = "Allow buying vital items even when party is overburdened. None respects cargo capacity limits. All Requests ignores weight for all prioritized orders. Default: All Requests.", Order = 7)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
         public Dropdown<IgnoreWeightLimitTierOption> IgnoreWeightLimitDropdown { get; set; } =
             new Dropdown<IgnoreWeightLimitTierOption>(IgnoreWeightLimitTierOptions, 4); // Default: All Requests

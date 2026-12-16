@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Fixtures\village-market-quotes.json" />
     <ProjectReference Include="..\..\SettlementAutomationCore\SettlementAutomationCore.csproj" AdditionalProperties="SkipBannerlordModuleCopy=true" />
     <ProjectReference Include="..\..\TradeOptimizer\TradeOptimizer.csproj" AdditionalProperties="SkipBannerlordModuleCopy=true" />
     <ProjectReference Include="..\..\PartyManager\PartyManager.csproj" AdditionalProperties="SkipBannerlordModuleCopy=true" />

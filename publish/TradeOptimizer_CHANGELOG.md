@@ -1,5 +1,16 @@
 # Changelog - Trade Optimizer
 
+## [v0.7.0] - 2026-12-16
+
+### Changed
+
+- **Always Local (Tooltips & Rumors):** Uses visible price indicators and trade rumors available to the player without requiring Trade perks. Buy and sell decisions use the conservative end of a visible price range. Threshold-based trades wait when there is no usable reference. Existing Always Local selections carry over.
+- **Shared pricing queries:** Uses Core for vanilla market quotes, perk checks, and tracked purchase costs. Pricing Reference and Cost Basis are still configured in Trade Optimizer.
+
+### Requirements
+
+- Settlement Automation Core v0.7.0 or newer.
+
 ## [v0.6.1] - 2026-07-04
 
 ### Fixed

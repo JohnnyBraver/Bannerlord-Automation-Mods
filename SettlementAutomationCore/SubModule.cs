@@ -12,7 +12,7 @@ using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.Library;
-using TaleWorlds.ObjectSystem;
+using SettlementAutomationCore.Transactions;
 
 namespace SettlementAutomationCore
 {
@@ -842,7 +842,7 @@ namespace SettlementAutomationCore
                         continue;
                     }
 
-                    if (req.MatchesEquipmentElement(element.EquipmentElement))
+                    if (req.MatchesTargetInventory(element.EquipmentElement))
                     {
                         reserved = Math.Max(reserved, req.Quantity);
                     }
@@ -977,7 +977,7 @@ namespace SettlementAutomationCore
             return candidates;
         }
 
-        private static int GetRecruitmentCost(CharacterObject troop)
+        internal static int GetRecruitmentCost(CharacterObject troop)
         {
             try
             {
@@ -1887,7 +1887,7 @@ namespace SettlementAutomationCore
                         remainingToBuy -= purchasedCount;
                         purchasedAny = true;
                     }
-                    else
+                    if (skipReason.Length > 0)
                     {
                         lastSkipReason = skipReason;
                         lastSkipReasonCode = skipReasonCode;
@@ -1901,7 +1901,7 @@ namespace SettlementAutomationCore
             }
             else if (remainingToBuy > 0)
             {
-                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Request partially fulfilled at {state.Settlement.Name}: {DescribeRequest(request)} remaining={remainingToBuy}");
+                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Request partially fulfilled at {state.Settlement.Name}: {DescribeRequest(request)} remaining={remainingToBuy} [{lastSkipReasonCode}] ({lastSkipReason})");
             }
         }
 
@@ -1912,13 +1912,15 @@ namespace SettlementAutomationCore
             for (int i = 0; i < playerElements.Count; i++)
             {
                 var element = playerElements[i];
-                if (element.EquipmentElement.Item != null && request.MatchesEquipmentElement(element.EquipmentElement))
+                if (element.EquipmentElement.Item != null && request.MatchesTargetInventory(element.EquipmentElement))
                 {
                     currentHeld += element.Amount;
                 }
             }
 
             int inventoryDeficit = request.Quantity - currentHeld;
+            Helpers.Logger.WriteLog("SettlementAutomationCore",
+                $"Request inventory at {state.Settlement.Name}: {DescribeRequest(request)} held={currentHeld} deficit={Math.Max(0, inventoryDeficit)}");
             if (inventoryDeficit <= 0) return;
 
             var candidates = new List<ItemRosterElement>();
@@ -1937,6 +1939,18 @@ namespace SettlementAutomationCore
                 LogRequestSkip(request, state, RejectedOrderReason.NoMatchingMerchantStock, "no matching merchant stock");
                 return;
             }
+
+            var categoryReference = request.PriceReference == RequestPriceReference.CategoryAverageValue &&
+                GetPriceLimitMultiplier(request, state.Settings).HasValue
+                ? PlayerMarketPricing.Average(candidates
+                    .Where(c => !c.EquipmentElement.Item.NotMerchandise && !c.EquipmentElement.Item.IsUniqueItem)
+                    .GroupBy(c => c.EquipmentElement.Item.StringId, StringComparer.Ordinal)
+                    .Select(group => group.OrderBy(c => c.EquipmentElement.ItemModifier != null).First())
+                    .Select(c => PlayerMarketPricing.GetBuyReference(state.Logic, c.EquipmentElement,
+                        state.Settings?.PlayerPricingMode ?? PlayerPricingMode.PerkBased))
+                    .OfType<MarketPriceReference>()
+                    .ToList())
+                : null;
 
             var sortedCandidates = candidates.Select(candidate => new
             {
@@ -1957,12 +1971,12 @@ namespace SettlementAutomationCore
                     break;
                 }
 
-                if (TryAddPurchaseTransfer(request, candidate.Element, inventoryDeficit, goldReserve, state, out int purchasedCount, out RejectedOrderReason skipReasonCode, out string skipReason))
+                if (TryAddPurchaseTransfer(request, candidate.Element, inventoryDeficit, goldReserve, state, out int purchasedCount, out RejectedOrderReason skipReasonCode, out string skipReason, categoryReference))
                 {
                     inventoryDeficit -= purchasedCount;
                     purchasedAny = true;
                 }
-                else
+                if (skipReason.Length > 0)
                 {
                     lastSkipReason = skipReason;
                     lastSkipReasonCode = skipReasonCode;
@@ -1975,7 +1989,7 @@ namespace SettlementAutomationCore
             }
             else if (inventoryDeficit > 0)
             {
-                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Request partially fulfilled at {state.Settlement.Name}: {DescribeRequest(request)} remaining={inventoryDeficit}");
+                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Request partially fulfilled at {state.Settlement.Name}: {DescribeRequest(request)} remaining={inventoryDeficit} [{lastSkipReasonCode}] ({lastSkipReason})");
             }
         }
 
@@ -1987,7 +2001,8 @@ namespace SettlementAutomationCore
             RequestExecutionState state,
             out int purchasedCount,
             out RejectedOrderReason skipReasonCode,
-            out string skipReason)
+            out string skipReason,
+            MarketPriceReference? categoryReference = null)
         {
             purchasedCount = 0;
             skipReasonCode = RejectedOrderReason.NoAffordableMatchingStock;
@@ -2001,23 +2016,26 @@ namespace SettlementAutomationCore
                 return false;
             }
 
-            int price = state.Logic.GetItemPrice(candidateElement.EquipmentElement, true);
-            if (!IsPriceAllowedForRequest(request, item, price, state.Settings))
+            var element = candidateElement.EquipmentElement;
+            float? multiplier = GetPriceLimitMultiplier(request, state.Settings);
+            MarketPriceReference? reference = null;
+            if (multiplier.HasValue)
             {
-                skipReasonCode = RejectedOrderReason.PricePolicyExceeded;
-                skipReason = $"{item.Name} price {price} exceeded {request.Profile} price policy";
-                return false;
+                reference = request.PriceReference == RequestPriceReference.CategoryAverageValue
+                    ? categoryReference
+                    : PlayerMarketPricing.GetBuyReference(state.Logic, element,
+                        state.Settings?.PlayerPricingMode ?? PlayerPricingMode.PerkBased);
+                if (reference == null)
+                {
+                    skipReasonCode = RejectedOrderReason.MarketPriceReferenceUnavailable;
+                    skipReason = $"{item.Name} quote={state.Logic.GetItemPrice(element, true)}d; no usable player-visible {request.PriceReference} reference";
+                    LogRequestSkip(request, state, skipReasonCode, skipReason);
+                    return false;
+                }
             }
 
+            double cap = reference == null ? double.PositiveInfinity : reference.GetVerifiedCap(multiplier.GetValueOrDefault());
             int toBuy = Math.Min(requestedCount, candidateElement.Amount);
-            int maxAfford = (state.ProjectedGold - goldReserve) / Math.Max(1, price);
-            toBuy = Math.Min(toBuy, maxAfford);
-            if (toBuy <= 0)
-            {
-                skipReasonCode = RejectedOrderReason.GoldReserveBreach;
-                skipReason = $"{item.Name} would breach reserve {goldReserve}";
-                return false;
-            }
 
             bool isCargo = !item.IsAnimal && !item.IsMountable;
             bool ignoreWeight = state.Settings != null && ShouldIgnoreWeight(request.Profile, state.Settings.IgnoreWeightLimitSetting);
@@ -2048,33 +2066,55 @@ namespace SettlementAutomationCore
                 return false;
             }
 
-            int initialDebt = state.Logic.TransactionDebt;
-            var command = TransferCommand.Transfer(
-                toBuy,
-                InventoryLogic.InventorySide.OtherInventory,
-                InventoryLogic.InventorySide.PlayerInventory,
-                new ItemRosterElement(candidateElement.EquipmentElement, toBuy),
-                EquipmentIndex.None,
-                EquipmentIndex.None,
-                Hero.MainHero.CharacterObject
-            );
-            state.Logic.AddTransferCommand(command);
-            int actualGoldSpent = state.Logic.TransactionDebt - initialDebt;
-            state.ExecutedAnyItemTransfers = true;
-            state.ProjectedGold -= actualGoldSpent;
-            if (isCargo)
+            int actualGoldSpent = 0;
+            int firstQuote = state.Logic.GetItemPrice(element, true);
+            // Vanilla prices each unit separately and updates market stock between units.
+            for (int index = 0; index < toBuy; index++)
             {
-                state.ProjectedWeight += toBuy * item.Weight;
-            }
-            if (isAnimalOrMount)
-            {
-                state.ProjectedAnimalSlots -= toBuy;
+                int quote = state.Logic.GetItemPrice(element, true);
+                if (quote <= 0 || quote > state.ProjectedGold - goldReserve)
+                {
+                    skipReasonCode = RejectedOrderReason.GoldReserveBreach;
+                    skipReason = $"{item.Name} quote={quote}d cannot be paid within reserve {goldReserve}";
+                    break;
+                }
+
+                if (quote > cap)
+                {
+                    skipReasonCode = RejectedOrderReason.PricePolicyExceeded;
+                    skipReason = $"{item.Name} quote={quote}d exceeds verified cap={cap:0.00}d from {reference?.Source}";
+                    LogRequestSkip(request, state, skipReasonCode, skipReason);
+                    break;
+                }
+
+                int initialDebt = state.Logic.TransactionDebt;
+                state.Logic.AddTransferCommand(TransferCommand.Transfer(1,
+                    InventoryLogic.InventorySide.OtherInventory, InventoryLogic.InventorySide.PlayerInventory,
+                    new ItemRosterElement(element, 1), EquipmentIndex.None, EquipmentIndex.None,
+                    Hero.MainHero.CharacterObject));
+                int spent = state.Logic.TransactionDebt - initialDebt;
+                if (spent <= 0)
+                {
+                    skipReasonCode = RejectedOrderReason.MerchantStockMissing;
+                    skipReason = $"{item.Name} transfer did not charge the quoted price";
+                    break;
+                }
+
+                purchasedCount++;
+                actualGoldSpent += spent;
+                state.ProjectedGold -= spent;
             }
 
-            purchasedCount = toBuy;
-            state.FulfilledItemParts.Add($"{toBuy}x {item.Name}");
-            state.MarketReport.AddBought(candidateElement.EquipmentElement, toBuy, toBuy * price, request.RequestorId, AutomationTransactionStage.PriorityRequest);
-            Helpers.Logger.WriteLog("SettlementAutomationCore", $"Request purchased at {state.Settlement.Name}: {DescribeRequest(request)} -> {toBuy}x {item.Name} ({toBuy * price}d, {price}d each)");
+            if (purchasedCount == 0) return false;
+            state.ExecutedAnyItemTransfers = true;
+            if (isCargo) state.ProjectedWeight += purchasedCount * item.Weight;
+            if (isAnimalOrMount) state.ProjectedAnimalSlots -= purchasedCount;
+
+            state.FulfilledItemParts.Add($"{purchasedCount}x {item.Name}");
+            state.MarketReport.AddBought(element, purchasedCount, actualGoldSpent, request.RequestorId, AutomationTransactionStage.PriorityRequest);
+            string priceDetails = reference == null ? "uncapped" : $"reference={reference.Minimum:0.00}ג€“{reference.Maximum:0.00}d ({reference.Source}) cap={cap:0.00}d";
+            Helpers.Logger.WriteLog("SettlementAutomationCore",
+                $"Request purchased at {state.Settlement.Name}: {DescribeRequest(request)} -> {purchasedCount}x {item.Name} (paid={actualGoldSpent}d firstQuote={firstQuote}d {priceDetails})");
             return true;
         }
 
@@ -2098,7 +2138,9 @@ namespace SettlementAutomationCore
 
         private static void LogRequestSkip(AutomationRequest request, RequestExecutionState state, RejectedOrderReason reason, string detail)
         {
-            if (!(state.Settings?.LogRejectedOrderDetails ?? false)) return;
+            if (!(state.Settings?.LogRejectedOrderDetails ?? false) &&
+                reason != RejectedOrderReason.MarketPriceReferenceUnavailable &&
+                reason != RejectedOrderReason.PricePolicyExceeded) return;
 
             var rejectedOrder = new RejectedOrderDetail(state.Settlement.Name.ToString(), request, reason, detail);
             Helpers.Logger.WriteLog("SettlementAutomationCore", BuildRejectedOrderLogLine(rejectedOrder));
@@ -2117,47 +2159,12 @@ namespace SettlementAutomationCore
             return RequestPolicy.GetGoldReserveForRequest(request, minimumGoldReserve, daysToKeep, dailyWage);
         }
 
-        private static bool IsPriceAllowedForRequest(AutomationRequest request, ItemObject item, int price, Settings? settings)
+        private static float? GetPriceLimitMultiplier(AutomationRequest request, Settings? settings)
         {
-            int referenceValue = GetPriceReferenceValue(request, item);
-            return RequestPolicy.IsPriceAllowedForRequest(
-                request,
-                referenceValue,
-                price,
-                settings?.EssentialPriceLimitMultiplier ?? 1.5f,
-                settings?.RoutinePriceLimitMultiplier ?? 1.5f,
-                settings?.OpportunisticPriceLimitMultiplier ?? 1.1f);
-        }
-
-        private static int GetPriceReferenceValue(AutomationRequest request, ItemObject item)
-        {
-            if (item == null)
-            {
-                return 0;
-            }
-
-            if (request.PriceReference != RequestPriceReference.CategoryAverageValue)
-            {
-                return item.Value;
-            }
-
-            var allItems = MBObjectManager.Instance?.GetObjectTypeList<ItemObject>();
-            if (allItems == null)
-            {
-                return item.Value;
-            }
-
-            var matchingValues = allItems
-                .Where(candidate => candidate != null && request.MatchesItem(candidate) && candidate.Value > 0)
-                .Select(candidate => candidate.Value)
-                .ToList();
-
-            if (matchingValues.Count == 0)
-            {
-                return item.Value;
-            }
-
-            return Math.Max(1, (int)Math.Round(matchingValues.Average()));
+            return RequestPolicy.GetPriceLimitMultiplier(request.Profile,
+                settings?.EssentialPriceLimitMultiplier ?? Settings.DefaultEssentialPriceLimitMultiplier,
+                settings?.RoutinePriceLimitMultiplier ?? Settings.DefaultRoutinePriceLimitMultiplier,
+                settings?.OpportunisticPriceLimitMultiplier ?? Settings.DefaultOpportunisticPriceLimitMultiplier);
         }
 
         private static void ReportMarketActivity(Settlement settlement, AutomationMarketReport marketReport)
