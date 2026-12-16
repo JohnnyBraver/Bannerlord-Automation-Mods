@@ -1,0 +1,130 @@
+[
+  {
+    "village": "Tubilis",
+    "boundTown": "Quyaz",
+    "item": "Fish",
+    "itemId": "fish",
+    "modifierId": null,
+    "villageQuote": {
+      "buy": 10,
+      "sell": 3
+    },
+    "townQuote": {
+      "buy": 9,
+      "sell": 7
+    },
+    "tooltipPercent": -23,
+    "referenceMinimum": 11.612903225806452,
+    "referenceMaximum": 13.071895424836601,
+    "priceChecks": {
+      "essential": {
+        "cap": 17.41935483870968,
+        "result": "withinCap"
+      },
+      "routine": {
+        "cap": 14.516129032258064,
+        "result": "withinCap"
+      },
+      "opportunistic": {
+        "cap": 8.70967741935484,
+        "result": "aboveCap"
+      }
+    }
+  },
+  {
+    "village": "Hunab",
+    "boundTown": "Iyakis",
+    "item": "Nahasawi",
+    "itemId": "aserai_horse",
+    "modifierId": null,
+    "villageQuote": {
+      "buy": 304,
+      "sell": 93
+    },
+    "townQuote": {
+      "buy": 279,
+      "sell": 142
+    },
+    "tooltipPercent": -25,
+    "referenceMinimum": 401.3245033112583,
+    "referenceMaximum": 408.0536912751678,
+    "priceChecks": {
+      "essential": {
+        "cap": 601.9867549668875,
+        "result": "withinCap"
+      },
+      "routine": {
+        "cap": 501.65562913907286,
+        "result": "withinCap"
+      },
+      "opportunistic": {
+        "cap": 300.99337748344374,
+        "result": "aboveCap"
+      }
+    }
+  },
+  {
+    "village": "Glintor",
+    "boundTown": "Car Banseth",
+    "item": "Charger",
+    "itemId": "charger",
+    "modifierId": null,
+    "villageQuote": {
+      "buy": 649,
+      "sell": 200
+    },
+    "townQuote": {
+      "buy": 595,
+      "sell": 305
+    },
+    "tooltipPercent": -23,
+    "referenceMinimum": 836.1290322580645,
+    "referenceMaximum": 848.3660130718954,
+    "priceChecks": {
+      "essential": {
+        "cap": 1254.1935483870968,
+        "result": "withinCap"
+      },
+      "routine": {
+        "cap": 1045.1612903225807,
+        "result": "withinCap"
+      },
+      "opportunistic": {
+        "cap": 627.0967741935484,
+        "result": "aboveCap"
+      }
+    }
+  },
+  {
+    "village": "Ain Baliq",
+    "boundTown": "Quyaz",
+    "item": "War Camel",
+    "itemId": "war_camel",
+    "modifierId": null,
+    "villageQuote": {
+      "buy": 1162,
+      "sell": 357
+    },
+    "townQuote": {
+      "buy": 1065,
+      "sell": 545
+    },
+    "tooltipPercent": null,
+    "referenceMinimum": 893.0769230769231,
+    "referenceMaximum": 1452.5,
+    "priceChecks": {
+      "essential": {
+        "cap": 1339.6153846153848,
+        "result": "withinCap"
+      },
+      "routine": {
+        "cap": 1116.3461538461538,
+        "result": "aboveCap"
+      },
+      "opportunistic": {
+        "cap": 669.8076923076924,
+        "result": "aboveCap"
+      }
+    }
+  }
+]
