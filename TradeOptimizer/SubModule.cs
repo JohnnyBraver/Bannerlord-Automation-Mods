@@ -87,6 +87,12 @@ namespace TradeOptimizer
         }
         private static TradeOptimizerProvider? _provider;
 
+        protected override void OnApplicationTick(float dt)
+        {
+            base.OnApplicationTick(dt);
+            TradingPatches.ProcessPendingCaravan();
+        }
+
         protected override void OnGameStart(Game game, IGameStarter gameStarter)
         {
             base.OnGameStart(game, gameStarter);
@@ -104,6 +110,7 @@ namespace TradeOptimizer
         public override void OnGameEnd(Game game)
         {
             base.OnGameEnd(game);
+            TradingPatches.ClearPendingCaravan();
             UnregisterAutomationHooks();
             PricingService.ClearCache();
         }

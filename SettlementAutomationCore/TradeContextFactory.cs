@@ -12,13 +12,14 @@ namespace SettlementAutomationCore
     {
         public static TradeContext Create(
             MobileParty party,
-            Settlement settlement,
+            Settlement? settlement,
             InventoryLogic logic,
             IReadOnlyList<SellableItem>? sellableItems = null)
         {
             if (party == null) throw new ArgumentNullException(nameof(party));
-            if (settlement == null) throw new ArgumentNullException(nameof(settlement));
             if (logic == null) throw new ArgumentNullException(nameof(logic));
+            if (settlement == null && !(logic.IsTrading && logic.OtherParty?.MobileParty?.IsCaravan == true))
+                throw new ArgumentNullException(nameof(settlement));
 
             var settings = Settings.Instance;
             var hero = Hero.MainHero;
@@ -31,7 +32,9 @@ namespace SettlementAutomationCore
             // gold transfer happens only on confirmation of this transaction.
             int pending = logic.TransactionDebt;
             int availableGold = Math.Max(0, heroGold - expenseReserve - pending);
-            int availableMerchantGold = Math.Max(0, Helpers.InventoryHelper.GetSettlementTradeGold(settlement, int.MaxValue));
+            int availableMerchantGold = settlement == null
+                ? Math.Max(0, logic.InventoryListener?.GetGold() ?? 0)
+                : Math.Max(0, Helpers.InventoryHelper.GetSettlementTradeGold(settlement, int.MaxValue));
 
             availableMerchantGold = (int)Math.Max(0, Math.Min(int.MaxValue, (long)availableMerchantGold + pending));
             float currentWeight = Helpers.InventoryHelper.GetRosterWeight(party.ItemRoster);
@@ -46,7 +49,7 @@ namespace SettlementAutomationCore
                 logic,
                 availableGold,
                 availableMerchantGold,
-                settlement.IsVillage,
+                settlement == null || settlement.IsVillage,
                 cargoCapacityBalance,
                 settings?.LimitToInventoryCapacity ?? true,
                 freeAnimalSlots,

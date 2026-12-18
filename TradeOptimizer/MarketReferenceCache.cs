@@ -5,13 +5,13 @@ namespace TradeOptimizer
 {
     internal sealed class MarketReferenceCache
     {
-        private readonly Dictionary<(string Market, string Item, PricingReferenceMode Mode, bool IsSelling), float> _values =
-            new Dictionary<(string Market, string Item, PricingReferenceMode Mode, bool IsSelling), float>();
+        private readonly Dictionary<(string Market, string Item, PricingReferenceMode Mode, bool MerchantPerk), float> _values =
+            new Dictionary<(string Market, string Item, PricingReferenceMode Mode, bool MerchantPerk), float>();
         private object? _campaign;
         private int _day;
 
         public float GetOrAdd(object campaign, int day,
-            (string Market, string Item, PricingReferenceMode Mode, bool IsSelling) key, Func<float> calculate)
+            (string Market, string Item, PricingReferenceMode Mode, bool MerchantPerk) key, Func<float> calculate)
         {
             if (!ReferenceEquals(_campaign, campaign) || _day != day)
             {

@@ -59,12 +59,14 @@ namespace SettlementAutomationCore
             }
             _justLoadedTicks = 0;
             LastSettlementEntrySpeed = null;
+            _reservationSettlement = null;
             AutomationRegistry.ClearRequests();
             AutomationRegistry.ClearReservations();
         }
 
         public static void QueueBackgroundTrade(Settlement settlement)
         {
+            _reservationSettlement = null;
             if (IsSettlementAutomationDisabled || _justLoadedTicks > 0)
             {
                 return;
@@ -338,6 +340,7 @@ namespace SettlementAutomationCore
                 // Step 6: Priority Needs Phase (Need Fulfillment)
                 // ----------------------------------------------------
                 var activeRequests = RequestPolicy.SortRequests(AutomationRegistry.ActiveRequests).ToList();
+                _reservationSettlement = settlement;
                 LogRequestSummary(settlement, activeRequests);
 
                 if (phasePolicy.PriorityNeeds && activeRequests.Count > 0 && Hero.MainHero != null)
@@ -778,6 +781,19 @@ namespace SettlementAutomationCore
                 marketReport.AddGoldDelta(goldDiff);
                 Helpers.Logger.WriteLog("SettlementAutomationCore", $"Settlement cleanup completed in {settlement.Name} (Gold change: {goldDiffSign}{goldDiff}d)");
             }
+        }
+
+        private static Settlement? _reservationSettlement;
+
+        // Reapply this visit's targets to the live draft, never to another trader.
+        public static IReadOnlyList<SellableItem> GetDraftSellableItems(
+            Settlement? settlement, IEnumerable<ItemRosterElement> roster)
+        {
+            bool current = settlement != null && settlement == _reservationSettlement;
+            return BuildSellableItems(roster,
+                current ? AutomationRegistry.ActiveRequests : Array.Empty<AutomationRequest>(),
+                current ? AutomationRegistry.ActiveReservations : Array.Empty<ItemReservation>(),
+                InventoryLockHelper.GetCurrentLockKeys());
         }
 
         private static List<SellableItem> BuildSellableItems(IReadOnlyList<AutomationRequest> activeRequests)
@@ -2621,7 +2637,8 @@ namespace SettlementAutomationCore
 
                     int actualGoldGained = initialDebt - logic.TransactionDebt;
                     availableGold += actualGoldGained;
-                    availableMerchantGold = Math.Max(0, availableMerchantGold - actualGoldGained);
+                    availableMerchantGold = exactQuantity ? availableMerchantGold - actualGoldGained
+                        : Math.Max(0, availableMerchantGold - actualGoldGained);
                     sellableItems = ConsumeSellableItems(sellableItems, action.EquipmentElement, toSell);
                     Record(() => marketReport.AddSold(action.EquipmentElement, toSell, actualGoldGained, providerName, stage));
                     if (!action.EquipmentElement.Item.IsAnimal && !action.EquipmentElement.Item.IsMountable)

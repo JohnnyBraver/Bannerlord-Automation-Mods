@@ -12,7 +12,8 @@ namespace TradeOptimizer
     {
         Sell,
         DirectBuy,
-        MarginSwap
+        MarginSwap,
+        MerchantSwap
     }
 
     internal enum PlannedTradeActionKind
@@ -60,6 +61,9 @@ namespace TradeOptimizer
             RunBuyPhase = runBuyPhase;
             TradeContext = tradeContext ?? throw new ArgumentNullException(nameof(tradeContext));
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            if (!tradeContext.IsMobileTrade && tradeContext.Settlement.IsTown)
+                TownPrices = new TownPriceSignals(tradeContext);
+            if (settings.VanillaIndicators) Signals = new VanillaSignals(tradeContext, TownPrices);
             ExcludedItemKeys = new HashSet<string>(excludedItemKeys ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
             ApplyTransfers = applyTransfers;
             Automatic = automatic;
@@ -72,6 +76,8 @@ namespace TradeOptimizer
         public bool RunBuyPhase { get; }
         public TradeContext TradeContext { get; }
         public Settings Settings { get; }
+        public TownPriceSignals? TownPrices { get; }
+        public VanillaSignals? Signals { get; }
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
         public bool Automatic { get; }
@@ -89,7 +95,7 @@ namespace TradeOptimizer
             string identityKey,
             int initialCount,
             float buyReferencePrice,
-            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f)
+            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f, int costBasisUnits = 0)
         {
             ItemVm = itemVm;
             RosterElement = rosterElement;
@@ -101,6 +107,7 @@ namespace TradeOptimizer
             SellReferencePrice = sellReferencePrice;
             Purchased = purchased;
             PurchasePrice = purchasePrice;
+            CostBasisUnits = costBasisUnits;
         }
 
         public SPItemVM ItemVm { get; }
@@ -113,6 +120,8 @@ namespace TradeOptimizer
         public float Weight => Item.Weight;
         public float BuyReferencePrice { get; }
         public float SellReferencePrice { get; }
+        public int CostBasisUnits { get; }
+        public bool UsesCostAt(int sold) => sold < CostBasisUnits;
         public int? Purchased { get; }
         public float PurchasePrice { get; }
         public bool Mixed => Purchased > 0 && Purchased < InitialCount;
@@ -123,28 +132,28 @@ namespace TradeOptimizer
         private TradeMarketSnapshot(
             IReadOnlyList<TradeMarketStack> playerStacks,
             IReadOnlyList<TradeMarketStack> merchantStacks,
-            IReadOnlyDictionary<string, float> buyReferencePrices,
-            IReadOnlyDictionary<string, float> sellReferencePrices)
+            IReadOnlyDictionary<string, float> buyReferencePrices)
         {
             PlayerStacks = playerStacks;
             MerchantStacks = merchantStacks;
             BuyReferencePrices = buyReferencePrices;
-            SellReferencePrices = sellReferencePrices;
         }
 
         public IReadOnlyList<TradeMarketStack> PlayerStacks { get; }
         public IReadOnlyList<TradeMarketStack> MerchantStacks { get; }
         public IReadOnlyDictionary<string, float> BuyReferencePrices { get; }
-        public IReadOnlyDictionary<string, float> SellReferencePrices { get; }
 
         public static TradeMarketSnapshot Capture(SPInventoryVM vm, InventoryLogic? logic)
         {
             var playerStacks = new List<TradeMarketStack>();
             var merchantStacks = new List<TradeMarketStack>();
             var buyReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
-            var sellReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
 
+            // Tier 1 enables purchase bookkeeping. SPItemVM refreshes on every draft,
+            // but GetProjectedProfit ignores quantity until the exchange commits.
+            // Only a successful history lookup can distinguish zero from unknown.
             bool canInspect = PricingService.HasTier1Perks();
+            bool caravan = logic?.OtherParty?.MobileParty?.IsCaravan == true;
             if (vm.RightItemListVM != null)
             {
                 foreach (var item in vm.RightItemListVM)
@@ -159,19 +168,16 @@ namespace TradeOptimizer
                     string key = TradingEngine.GetTradeIdentityKey(equipmentElement);
                     int? purchased = null;
                     float purchasePrice = 0;
+                    int costUnits = 0;
                     if (canInspect && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
                         item.ItemRosterElement, out int count, out purchasePrice, TradingEngine.WriteLog))
                     {
-                        purchased = Math.Min(item.ItemCount, count);
+                        int tracked = Math.Min(item.ItemCount, count);
+                        if (purchasePrice > 0) costUnits = tracked;
+                        purchased = tracked;
                         if (count != item.ItemCount)
                             TradingEngine.WriteLog($"[Inventory] {itemObj.Name}: owned={item.ItemCount}, ledger={count}, untracked={Math.Max(0, item.ItemCount - count)}, average={purchasePrice:F2}d");
                     }
-                    float sellReference = PricingService.GetReferencePrice(
-                        logic,
-                        equipmentElement,
-                        item.ItemRosterElement,
-                        0f,
-                        isSelling: true);
                     float buyReference = PricingService.GetReferencePrice(
                         logic,
                         equipmentElement,
@@ -179,8 +185,12 @@ namespace TradeOptimizer
                         0f,
                         isSelling: false);
 
-                    sellReferencePrices[key] = sellReference;
                     buyReferencePrices[key] = buyReference;
+                    if (caravan && TradeCandidatePolicy.IsCommodityCandidate(itemObj))
+                    {
+                        TradingEngine.WriteLog($"[Caravan Sell] {itemObj.Name}: row={item.ProfitType}, shown={item.ItemCost}d, quote={logic!.GetItemPrice(equipmentElement, false)}d, cost={purchasePrice:F2}d");
+                        if (item.ProfitType < 0) continue;
+                    }
                     playerStacks.Add(new TradeMarketStack(
                         item,
                         item.ItemRosterElement,
@@ -189,7 +199,7 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        sellReference, purchased, purchasePrice));
+                        costUnits > 0 ? purchasePrice : buyReference, purchased, purchasePrice, costUnits));
                 }
             }
 
@@ -216,7 +226,11 @@ namespace TradeOptimizer
                         buyReferencePrices[key] = buyReference;
                     }
 
-                    sellReferencePrices.TryGetValue(key, out float sellReference);
+                    if (caravan && TradeCandidatePolicy.IsCommodityCandidate(itemObj))
+                    {
+                        TradingEngine.WriteLog($"[Caravan Buy] {itemObj.Name}: row={item.ProfitType}, shown={item.ItemCost}d, quote={logic!.GetItemPrice(equipmentElement, true)}d, reference={buyReference:F2}d");
+                        if (item.ProfitType < 0) continue;
+                    }
                     merchantStacks.Add(new TradeMarketStack(
                         item,
                         item.ItemRosterElement,
@@ -225,11 +239,11 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        sellReference));
+                        sellReferencePrice: 0f));
                 }
             }
 
-            return new TradeMarketSnapshot(playerStacks, merchantStacks, buyReferencePrices, sellReferencePrices);
+            return new TradeMarketSnapshot(playerStacks, merchantStacks, buyReferencePrices);
         }
 
         public float GetBuyReferencePrice(string identityKey)
@@ -237,10 +251,6 @@ namespace TradeOptimizer
             return BuyReferencePrices.TryGetValue(identityKey, out float price) ? price : 0f;
         }
 
-        public float GetSellReferencePrice(string identityKey)
-        {
-            return SellReferencePrices.TryGetValue(identityKey, out float price) ? price : 0f;
-        }
     }
 
     internal sealed class TradeSimulationState
@@ -261,6 +271,7 @@ namespace TradeOptimizer
         public int CurrentBalance { get; set; }
         public int CurrentMerchantGold { get; set; }
         public float StartWeight { get; }
+        public float CargoFullness => UsableCapacity > 0f ? (StartWeight + NetWeightAdded) / UsableCapacity : 0f;
         public float UsableCapacity { get; }
         public float NetWeightAdded { get; set; }
         public int TotalAnimalsBoughtInSim { get; set; }
@@ -476,13 +487,14 @@ namespace TradeOptimizer
 
         public TradeProposal ToTradeProposal()
         {
+            bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MerchantSwap);
             var actions = ToAggregatedActions()
                 .Select(action => new TradeAction(
                     action.EquipmentElement,
                     action.Quantity,
-                    ToCoreActionType(action.Kind)))
+                    ToCoreActionType(action.Kind)) { ExpectedGold = exact ? action.Gold : null })
                 .ToList();
-            return new TradeProposal(actions);
+            return new TradeProposal(actions) { RequireExactExchange = exact };
         }
 
         private List<PlannedTradeAction> ToAggregatedActions()

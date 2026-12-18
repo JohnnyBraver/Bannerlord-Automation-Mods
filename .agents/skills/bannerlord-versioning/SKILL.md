@@ -29,8 +29,6 @@ Check compatibility in both directions. Can a previously compiled provider still
 
 Set each consumer's minimum to the earliest Core release providing every required API and behavior. Leave unrelated consumers alone. A new dependency alone does not dictate a consumer minor bump.
 
-For example, Core 0.7.1 adds optional transaction sequences while keeping the original analyzer interface. Trade Optimizer 0.8.0 needs Core 0.7.1 and changes trading strategy. A later optimizer-only threshold fix would be 0.8.1 with the same Core minimum.
-
 ## Record the decision
 
 Give a compact comparison per module showing published version, proposed version, minimum Core and the decisive change. For a borderline call, state what would justify the other bump. Call out any unresolved compatibility risk. A review request alone does not authorize edits.

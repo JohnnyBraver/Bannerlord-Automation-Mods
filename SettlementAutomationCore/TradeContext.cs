@@ -27,7 +27,9 @@ namespace SettlementAutomationCore
 
     public class TradeContext
     {
-        public Settlement Settlement { get; }
+        private readonly Settlement? _settlement;
+        public Settlement Settlement => _settlement ?? throw new InvalidOperationException("Mobile trade has no settlement.");
+        public bool IsMobileTrade => _settlement == null;
         public MobileParty Party { get; }
         public InventoryLogic Logic { get; }     // For price queries
 
@@ -52,7 +54,7 @@ namespace SettlementAutomationCore
         public IReadOnlyList<SellableItem> SellableItems { get; }
 
         public TradeContext(
-            Settlement settlement,
+            Settlement? settlement,
             MobileParty party,
             InventoryLogic logic,
             int availableGold,
@@ -64,7 +66,7 @@ namespace SettlementAutomationCore
             int maxPackAnimalPurchases,
             IReadOnlyList<SellableItem> sellableItems)
         {
-            Settlement = settlement;
+            _settlement = settlement;
             Party = party;
             Logic = logic;
             AvailableGold = availableGold;

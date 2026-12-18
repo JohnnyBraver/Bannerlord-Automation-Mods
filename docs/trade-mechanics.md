@@ -1,0 +1,112 @@
+# Trade Optimizer mechanics and evidence
+
+Scope covers Trade Optimizer 0.8.0, Settlement Automation Core 0.7.1 and the local Native v1.5.7 installation. The vanilla findings below come from inspecting TaleWorlds.CampaignSystem.dll and TaleWorlds.CampaignSystem.ViewModelCollection.dll. Method names are included so a maintainer can recheck the installed assemblies with ILSpy after an update. The numerical experiment uses synthetic markets. The draft indicator still needs a live campaign check.
+
+## Information available to a trader
+
+Judge information use by whether it changes a trade. A value printed in a report may be more precise than a signal used to choose a purchase. Check eligibility, quantity, ranking, swaps and stop conditions separately. A useful test holds quotes and visible signals fixed and varies a hidden value within the same band.
+
+| Signal | Vanilla calculation | Where to verify |
+|---|---|---|
+| Ordinary tooltip | Local item price divided by mean item price across all towns including this one, minus one. Shows a rounded percentage strictly below −20% or above +30%. | Helpers.TownHelpers.CalculatePriceDeviationRatio and ItemMenuVM |
+| Tier 1 player row | Appraiser or Whole Seller compares the rounded recorded purchase average with the current integer sale quote. | SPItemVM.UpdateProfitType, TradeSkillCampaignBehavior.GetProjectedProfit |
+| Tier 2 merchant row | Caravan Master or Market Dealer compares the local category factor with the unweighted mean of all other towns' factors, captured on opening inventory. A village uses its bound town here. The tooltip can use its trade-bound town. | InventoryLogic.InitializeCategoryAverages, SPItemVM.UpdateProfitType |
+| Rumors | Reports from other settlements that pass the visibility checks below. | ItemMenuVM.SetMerchandiseComponentTooltip |
+
+SPItemVM.GetProfitTypeFromDiff compares the first input with the second. Zero first input gives neutral. Below 80% gives strong green, below 95% green, above 105% red, otherwise neutral. The later above-120% branch is unreachable in this build. For a Tier 1 cost of 100, a quote of 125 is green and 126 is strong green. For Tier 2 the first input is the local factor, so green means cheap. The two perk checks are independent in vanilla.
+
+### How far apart are item prices and category factors?
+
+TownMarketData.GetPriceFactor and DefaultTradeItemPriceFactorModel.GetBasePriceFactor use the same buy-side factor F for ordinary goods. With no party or merchant, GetTradePenalty reduces 6% to 1.2%. GetPrice rounds purchases up and sales down. For an unmodified item of value V the neutral buy quote is max(1, ceil(V × F × 1.012)). Before rounding, the constant cancels when comparing the local quote to the mean of other towns. An actual player's sale can also include a stock adjustment and different penalties.
+
+For a reproducible sensitivity check, use 101 other factors from 0.50 to 1.50 in 0.01 steps and 1,001 local factors from 0.500 to 1.500 in 0.001 steps. Construct each by dividing integers, using double precision. For each local factor compare F / mean(other factors) to quote(F) / mean(other quotes), excluding the local market from both. Classify both ratios with the vanilla bands above.
+
+| V in denars | Mean absolute difference in percentage points | Different bands out of 1,001 |
+|---:|---:|---:|
+| 5 | 4.62 | 110 |
+| 10 | 2.61 | 84 |
+| 25 | 1.05 | 27 |
+| 100 | 0.26 | 5 |
+| 250 | 0.11 | 3 |
+
+This isolates integer rounding. Real towns have a different distribution. Including the local town additionally shifts an external mean M toward the local quote P by (P − M) / N for N total towns. Prefer the vanilla category signal for Tier 2 eligibility and the executable quote for affordability. A future item comparison excluding this market needs a market-specific cache key.
+
+### Current pricing and open design work
+
+[PricingService](../TradeOptimizer/PricingService.cs) checks sale cost first. Vanilla Progression requires Tier 1. All Trade Information treats both tiers as unlocked for pricing, ledger inspection and XP handling. Caravans still need live comparison data. Vanilla Indicators uses the rounded cost for row color and checks the actual cost to avoid a loss. Custom Thresholds uses the recorded float for the threshold. At 1.30 the actual offer must reach 130% of recorded average cost for purchased units. A 130 denar offer on a 100 denar cost qualifies. Once the draft exhausts those units, the remainder returns to market pricing even within the same transaction.
+
+* Vanilla Progression uses InventoryLogic.GetAveragePriceFactorItemCategory with either Tier 2 perk. A missing table falls back to averaging the other towns' factors. Multiply by item value and the neutral buy multiplier from the game model to get an unrounded denar reference. Executable quotes still include the player's spread, so a green item can fail the profit check.
+* Before Tier 2 the planner divides the player's sell quote by one plus the exact tooltip deviation for an estimated resale reference. It still uses that estimate for profit, ranking and thresholds within the neutral range. Applying the buy multiplier to this reference previously required the discount to cover the trading spread as well. For example, a 75 sell quote at −25% gives a 100 reference. An 85 buy now passes the 0.80 price check and has 15 of estimated margin.
+* [TownPriceSignals](../TradeOptimizer/TownPriceSignals.cs) drives custom town buy and market sell thresholds and sell/buy conflicts at every perk level. Cache the other towns' neutral price sum for one pass, then include the current simulated neutral price in both the numerator and world mean. Check both strict boundaries before rounding like ItemMenuVM. A green 20% passes 0.80. Exactly −20% is neutral. Above 0.80, a non-green quote can still qualify against the existing market reference. On sale, exactly +30% is neutral. A visible 30% premium passes 1.30 even if the actual payout falls below 130% of the estimated market reference. Below 1.30 a quote without a visible premium can still qualify against that reference. Recheck after each unit. The separate Balanced Good Buy limit, price crush, exchange purchases, villages and caravans retain their own rules. See the [Marunath cases](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs).
+* Same-day reference caching stabilizes benchmarks across visits while marginal quotes can change. The Tier 2 cache key is separate so a new perk takes effect immediately.
+* Core's [PlayerMarketPricing](../SettlementAutomationCore/Transactions/PlayerMarketPricing.cs) remains available to other consumers.
+
+Vanilla displays a remote buy below 90% of the local sell quote or a remote sale above 110% of the local buy quote. The buy line wins if both qualify. Opacity is clamp(floor(remaining days) / 5, 0.5, 1) for active reports. Opacity measures display freshness, with no calibrated probability of reaching the destination or getting that price.
+
+[RumorPricing](../TradeOptimizer/RumorPricing.cs) captures visible resale lines before simulated transfers in Vanilla Progression before Tier 2. It weights each report by opacity and blends their mean with the market reference for ranking eligible buys by estimated gain per weight. A single report gets the full configured share. For a 100 reference and reports of 150 at full opacity and 120 at half opacity, the rumor mean is 140. The slider gives 100 at 0%, 110 at the 25% default and 140 at 100%. Missing reports leave the reference unchanged. Costs, thresholds, swap affordability and price crush use the original inputs.
+
+## Villages, caravans and merchant gold
+
+In Native v1.5.7, CaravansCampaignBehavior registers the caravan_buy_products dialogue choice. Its conversation_caravan_player_trade_end_on_condition opens the trade screen. OpenTradeWithCaravanOrAlleyParty calls GetCurrentMarketDataForPlayer, which uses the player's current settlement or nearest navigable town on the road. LastVisitedSettlement participates in caravan trade rumors. The player-facing quote uses the current market and the caravan merchant penalty. DefaultTradeItemPriceFactorModel.GetTradePenalty adds 1.0 when selling and 0.1 when buying from a caravan, plus another 2.0 when buying pack animals, before personal modifiers. The Silver Tongue perk can reduce the final purchase quote. Caravan stock changes leave the town's stock unchanged.
+
+Draft on Caravan Trade Screen is opt-in. The constructor hook queues the caravan VM for the next application tick. The active inventory and trade mode must still match. An existing draft suppresses automation. The manual Auto button uses the clicked screen directly and skips items already being transferred. Both paths leave confirmation to the player. Compare [Caravan Auto], [Manual Trade] and [Caravan] log entries. A draft or preview is not proof of a confirmed exchange.
+
+In Vanilla Progression mode, Trade Optimizer skips optional village and caravan trades before pricing perks. Core requests for supplies remain independent. With only Tier 1, the planner can sell units carrying a positive purchase record when the player profit indication is green and the ordinary sell rules pass. The sale stops at the tracked count regardless of loot mode.
+
+VillageMarketData.GetPrice uses the trade-bound town's category data with village penalties. The offer stays constant while transferring village stock. Using the penalized quote to reconstruct the market reference cancels the penalty in a sale ratio. The optimizer now waits for the native Tier 2 comparison for market trades. It never substitutes the bound town's item quote.
+
+For a caravan, use Auto in the open trade screen. Helpers.InventoryScreenHelper.OpenTradeWithCaravanOrAlleyParty installs a caravan listener with its own purse. SPItemVM.UpdateProfitType requires Settlement.CurrentSettlement to be a village or fortification for merchant rows. InventoryLogic.InitializeCategoryAverages also returns early without a settlement. The checks depend on the encounter, so a caravan with that live comparison can use it. No previous settlement estimates are stored for caravans. In an open-road encounter without that table, Tier 1 sales still work. ItemMenuVM can show a separate colored tooltip using the nearest town. The tooltip alone does not activate market trades. Check the [Caravan] log line for settlement, colored rows, category averages and available gold when testing.
+
+When a merchant lacks gold for an eligible sale, Balanced and Aggressive can buy other goods to cover the shortfall. The allowed overpayment is Swap Opportunity Cost times the sale quote's premium above the market reference. The combined trade must retain a positive premium. Zero disables both types of swap. The planner rechecks quantities, caps, budget, available cargo and each new quote. Funding excludes animals and the category being sold. It uses a greedy search and can miss a better combination. A failed partial purchase draft is reversed. Core validates automatic exchanges against exact quantities, price totals and both parties' net funds before confirmation. This happens in the ordinary trading pass, outside first-stage split sales and repurchases. The linked trade and its reversal still need live validation.
+
+## Drafts, purchase history and XP
+
+SPInventoryVM updates the affected rows after transfers, calls SPItemVM.UpdateTradeData and refreshes category quotes. InventoryLogic.GetItemPrice can return the previous transfer price when reversing direction in a draft. The Tier 1 profit calculation reads the rounded average by item and ignores draft quantity. Modified items return zero projected profit. InventoryLogic.DoneLogic dispatches the inventory exchange that updates TradeSkillCampaignBehavior. A pending transfer can refresh the UI without consuming a purchased unit in the ledger.
+
+**Live check still needed.** Start with 10 purchased grain at 5 and 40 untracked in a town paying 12. Record player row price and color, merchant row color and tooltip separately after drafting 9, 10 and 11 units. Undo, then confirm 10 and reopen. With a stable player quote of 12 and the same purchase record, the player row should stay strong green during the draft. The merchant category or tooltip can change while an integer quote stays constant. A player-row change at 12 warrants tracing ItemCost, ProfitType and the exchange event before inferring a boundary. Neutral also occurs near cost.
+
+TradeSkillCampaignBehavior.RecordPurchases adds bought units and their paid total to the existing weighted purchase record. Untracked additions contribute neither units nor zero-cost purchases. Buying 10 more at 8 in the example gives 20 tracked at 6.5 and 40 untracked. RecordSales on a non-trading exchange caps tracked quantity at remaining stock or removes a depleted record. Check which events a consumption or slaughter path actually emits before inferring item provenance. Untracked can include loot, production and gifts.
+
+For a completed trade sale of Q units for T denars, let K be min(Q, tracked count) and C the recorded average. RecordSales credits max(0, round(K × T / Q) − floor(K × C)) profit and consumes K tracked units. DefaultSkillLevelingManager.OnTradeProfitMade grants 0.5 base Trade XP per credited denar before learning effects. Higher transaction count alone earns nothing. A large mixed sale can dilute the profit credited to purchased units as prices fall.
+
+[TradeMarketSnapshot](../TradeOptimizer/TradePlanningModels.cs) reads exact quantity after Tier 1 as a bookkeeping convenience beyond the color signal. Unknown history and known zero must stay distinct. [TradePlanner](../TradeOptimizer/TradePlanner.cs) caps Preserve XP sales at the tracked portion of mixed stacks. Automatic trading can reassess after confirmation in the same visit. Manual and dry runs stop at the split. [TradeOptimizerProvider](../TradeOptimizer/TradeOptimizerProvider.cs) separately handles optional price crush for fully untracked goods in a qualifying town. A confirmed sale followed by repurchase creates a new purchase record at a cost. XP requires later profitable resale. Core provides transaction boundaries and reservations.
+
+Preserve XP is independent of the untracked goods dropdown and defaults on. Price Crush uses the ordinary town buy signal for fully untracked stacks with positive estimated resale margin. The entire sellable amount must fit the repurchase caps and net budget. Conversion can cost more than estimated profit. Both use the spendable balance after Core reserves. Each selected repurchase reduces the remaining balance by its net cost. Select Profit or Liquidate and a non-Aggressive stance to avoid both operations.
+
+Manual settlement drafts use current Core reservations on the live roster, including Party Manager food targets. Caravan drafts use locks alone and skip negative profit rows. A pending manual sale blocks a buy of the same item. Once a draft is cleared the item is eligible again. Use Maximum Units per Item with Total Inventory scope to limit repeated purchases across towns. Aggressive accepts even a small positive projected margin on a qualifying buy.
+
+### Aggressive partial repurchase
+
+In automatic town trading with Tier 1, Aggressive can also realize profit on tracked units regardless of loot mode. The entry quote must qualify as a strong purchase. [RoundTripQuote](../TradeOptimizer/RoundTripQuote.cs) pairs each simulated sale with the buy quote at the resulting stock level. Actual repurchases visit those levels in reverse. A tracked sale stops at the first quote at or below ledger cost, the tracked or sellable quantity, merchant funds, available player budget or a buy cap. The ordinary sell slider does not apply here.
+
+At 10 cost and quotes of 12, 11 and 10, sell two. Rebuying for 14 and 15 costs 6 net, even though the sale realized only 3 profit. This trades cash for earlier XP. If the first quote is 10 there is no tracked round trip. A selected round trip replaces an overlapping mixed-stack split. Core checks exact totals before confirmation. The continuation excludes repurchases from sales and swaps, counts them against caps and permits additional ordinary buys. See [pricing tests](../tests/TradeOptimizer.Tests/TradePricingTests.cs).
+
+## Stances and settings
+
+Vanilla Indicators is the default. The Trading Stance dropdown changes the signal requirements without rewriting any sliders. Pricing Policy switches to Custom Thresholds to use the four saved multipliers. The Information Access dropdown independently selects Vanilla Progression or All Trade Information.
+
+[VanillaSignals](../TradeOptimizer/VanillaSignals.cs) uses the green town tooltip before Tier 2. After Tier 2, compare the current category factor to the opening mean of other towns using SPItemVM.GetProfitTypeFromDiff. Recalculate the local factor against the simulated stock after each transfer. Caravan buys require a live merchant indicator. Ordinary market sales require the visible red town premium. Outside towns the default policy needs a tracked sale signal for ordinary sales.
+
+| Stance | Tier 1 tracked sale | Tier 2 buy | Tier 2 buy near capacity |
+|---|---|---|---|
+| Balanced | Strong green | Green or better | Strong green |
+| Max Profit | Strong green | Strong green | Strong green |
+| Aggressive | Green or better | Green or better | Green or better |
+
+For tracked crush and the Balanced conflict override, Good Buy and Good Sell mean strong green with the relevant perk. Before Tier 2 the single green town tooltip qualifies as a strong buy. The Core gold reserve, special swaps, liquidation and surplus food rules still apply.
+
+Purchase Limit Scope applies to both Maximum Units per Item and Maximum Value per Item. Zero disables each independently. Per Visit counts purchases and repurchases during the plan. Total Inventory values the projected stack at the current buy quote. Neither limit forces a sale or changes purchase priority.
+
+[TradeCandidatePolicy](../TradeOptimizer/TradeCandidatePolicy.cs) checks the same marginal price, positive margin and current cargo fullness for purchases, conflicting sales and price crush. Tracked crush always requires a strong buy. Merchant funding uses the combined margin instead and retains inventory, gold and cargo limits.
+
+### Custom Thresholds
+
+| Stance | Sale that also qualifies as a buy | Normal purchases near capacity | Swaps and optional surplus food |
+|---|---|---|---|
+| Balanced (default) | Hold unless Good Sell or cargo threshold reached | Good Buy also required | Yes |
+| Max Profit | Hold | Ordinary buy limit | No |
+| Aggressive | Also prioritize qualifying tracked units above cost with Tier 1 | Ordinary buy limit | Yes |
+
+In Custom Thresholds, Aggressive changes how competing actions are resolved. It preserves the configured ordinary sell threshold. For example, at 100 cost a 110 sale fails 1.30. Lowering the sell slider to 1.10 allows that margin. The sliders alone cannot express priority limited to profitable tracked units. More turnover can realize XP sooner or sacrifice a better later margin. Measure credited profit per campaign day alongside cash, spread costs and cargo use.
+
+Liquidate and surplus rules remain explicit exceptions. Zero swap opportunity cost disables swaps. Good Buy still limits tracked price crush. The planner retains budget, cargo, category, same-stop exclusion and buy caps. See [candidate tests](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs) and [test instructions](testing.md).

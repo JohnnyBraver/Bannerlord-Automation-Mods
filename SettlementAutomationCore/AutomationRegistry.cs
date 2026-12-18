@@ -337,6 +337,8 @@ namespace SettlementAutomationCore
     // ----------------------------------------------------
     public static class AutomationRegistry
     {
+        public static bool ReportsEnabled => Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off;
+
         private static readonly List<ProviderRegistration<IAutomationPreparationProvider>> PreparationProviders = new();
         private static readonly List<ProviderRegistration<IPreSellProvider>> PreSellProviders = new();
         private static readonly List<ProviderRegistration<IFreeTradeAnalyzer>> FreeTradeAnalyzers = new();

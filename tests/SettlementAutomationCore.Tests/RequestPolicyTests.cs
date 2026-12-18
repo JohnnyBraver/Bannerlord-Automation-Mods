@@ -13,6 +13,18 @@ namespace SettlementAutomationCore.Tests
 {
     public class RequestPolicyTests
     {
+        [Theory]
+        [InlineData(1000, 500, 0, 500, true)]
+        [InlineData(1000, 499, 0, 500, false)]
+        [InlineData(1000, 1000, 0, 0, true)]
+        [InlineData(500, 600, 100, 0, true)]
+        [InlineData(500, 601, 100, 0, false)]
+        [InlineData(500, 0, 0, 500, false)]
+        public void ExactExchangeChecksBothPursesAfterNetting(int sales, int buys, int player, int merchant, bool expected)
+        {
+            Assert.Equal(expected, SubModule.CanSettle(sales, buys, player, merchant));
+        }
+
         [Fact]
         public void SortRequests_OrdersByProfileThenPriorityDescending()
         {
@@ -386,21 +398,28 @@ namespace SettlementAutomationCore.Tests
             Assert.Equal(expected, SubModule.CanRunNotableRecruitment(isTown, isVillage, isAtWar, isRaided, isUnderRaid));
         }
 
-        [Fact]
-        public void AutomationPhasePolicy_AllowsHostileVillageTradeButNotRecruitment()
+        [Theory]
+        [InlineData(true, true, true, false, false)]
+        [InlineData(false, true, true, true, true)]
+        [InlineData(false, true, false, true, false)]
+        [InlineData(false, false, true, false, true)]
+        public void AutomationPhasePolicy_VillageRequiresPeaceAndAvailableAction(
+            bool hostile, bool tradeAvailable, bool recruitAvailable, bool expectTrade, bool expectRecruitment)
         {
             var policy = SubModule.AutomationPhasePolicy.ForFacts(
                 isTown: false,
                 isVillage: true,
                 isCastle: false,
-                isHostile: true,
+                isHostile: hostile,
                 isSameFaction: false,
                 isOwnedByPlayerClan: false,
-                isRaidedOrUnderRaid: false);
+                isRaidedOrUnderRaid: false,
+                marketTradeAvailable: tradeAvailable,
+                recruitmentAvailable: recruitAvailable);
 
-            Assert.True(policy.FreeTrade);
-            Assert.True(policy.PriorityNeeds);
-            Assert.False(policy.Recruitment);
+            Assert.Equal(expectTrade, policy.FreeTrade);
+            Assert.Equal(expectTrade, policy.PriorityNeeds);
+            Assert.Equal(expectRecruitment, policy.Recruitment);
             Assert.False(policy.GarrisonDonation);
             Assert.False(policy.DungeonDonation);
         }
