@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Inventory;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+
+namespace SettlementAutomationCore
+{
+    public partial class SubModule
+    {
+        private sealed class TradeBatch
+        {
+            public readonly InventoryLogic Logic;
+            public readonly List<Action> Reports = new();
+            public readonly List<TradeProposal> Receipts = new();
+
+            public TradeBatch(InventoryLogic logic) => Logic = logic;
+
+            public bool Commit(AutomationMarketReport report)
+            {
+                if (!Logic.IsThereAnyChanges()) return true;
+                int before = Hero.MainHero.Gold;
+                var sales = Logic.GetSoldItems();
+                var buys = Logic.GetBoughtItems();
+                if (!Logic.DoneLogic()) return false;
+                int delta = Hero.MainHero.Gold - before;
+                report.AddGoldDelta(delta);
+                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Free trade transaction confirmed (gold change {delta}d)");
+                foreach (var record in Reports) record();
+                foreach (var proposal in Receipts)
+                {
+                    try { proposal.OnConfirmed?.Invoke(sales, buys); }
+                    catch (Exception ex) { Helpers.Logger.WriteLog("SettlementAutomationCore", $"Trade receipt failed: {ex.Message}"); }
+                }
+                return true;
+            }
+        }
+
+        private static void ExecuteFreeTrade(Settlement settlement, IReadOnlyList<AutomationRequest> requests,
+            AutomationMarketReport report)
+        {
+            var party = MobileParty.MainParty;
+            var analyzers = AutomationRegistry.ActiveFreeTradeAnalyzers;
+            var plans = new Dictionary<IFreeTradeAnalyzer, TradeSequence>();
+            var first = Helpers.InventoryHelper.CreateAndInitInventoryLogic(party, settlement);
+            if (first == null) return;
+            var initial = TradeContextFactory.Create(party, settlement, first, BuildSellableItems(requests));
+            foreach (var reg in analyzers)
+            {
+                if (!(reg.Provider is ITradeSequenceProvider provider)) continue;
+                try
+                {
+                    var sequence = provider.PlanSequence(initial);
+                    if (sequence != null && sequence.Batches.Count > 0) plans.Add(provider, sequence);
+                }
+                catch (Exception ex) { Helpers.Logger.WriteLog(reg.ProviderName, $"Trade sequence skipped: {ex.Message}"); }
+            }
+
+            // All staged batches share live rosters, but have separate transfer
+            // histories. Restore the original snapshot before any retry.
+            var batches = new List<TradeBatch>();
+            var retried = new HashSet<IFreeTradeAnalyzer>();
+            while (true)
+            {
+                batches.Clear();
+                IFreeTradeAnalyzer? rejected;
+                try { rejected = StageBatches(initial, plans, batches, report, requests); }
+                catch
+                {
+                    first.Reset(true);
+                    throw;
+                }
+                if (rejected == null) break;
+                first.Reset(true);
+                var fallback = plans[rejected].Fallback;
+                if (fallback != null && fallback.Batches.Count > 0 && retried.Add(rejected))
+                    plans[rejected] = fallback;
+                else plans.Remove(rejected);
+                Helpers.Logger.WriteLog(rejected.ProviderName, "Trade sequence could not fill as requested. Replanning before confirmation.");
+            }
+
+            for (int i = 0; i < batches.Count - 1; i++)
+            {
+                if (!batches[i].Commit(report))
+                {
+                    batches[i].Logic.Reset(true);
+                    if (i > 0) NotifyInterrupted(plans);
+                    return;
+                }
+                batches[i + 1].Logic.SetInventoryListener(new Helpers.AutomationInventoryListener(settlement));
+            }
+
+            var final = batches.Last();
+            var sellable = BuildSellableItems(requests);
+            // Opposite transfers within one history cancel each other in vanilla.
+            var pendingBuys = final.Logic.GetBoughtItems();
+            sellable.RemoveAll(s => pendingBuys.Any(f => s.Matches(f.Item1.EquipmentElement)));
+            var context = TradeContextFactory.Create(party, settlement, final.Logic, sellable);
+            foreach (var reg in analyzers)
+            {
+                try
+                {
+                    var proposal = plans.TryGetValue(reg.Provider, out var sequence)
+                        ? sequence.Continue(context) : reg.Provider.AnalyzeMarket(context);
+                    if (proposal == null || proposal.Actions.Count == 0) continue;
+                    var pendingSales = final.Logic.GetSoldItems();
+                    if (proposal.Actions.Any(a => a.ActionType == TradeActionType.Buy &&
+                        pendingSales.Any(f => f.Item1.EquipmentElement.Equals(a.EquipmentElement)))) continue;
+                    context = ExecuteTradeProposal(proposal, context, final.Logic, report, reg.ProviderName,
+                        AutomationTransactionStage.FreeTrade, final.Reports);
+                    final.Receipts.Add(proposal);
+                }
+                catch (Exception ex) { Helpers.Logger.WriteLog(reg.ProviderName, $"Free trade failed: {ex.Message}"); }
+            }
+            if (!final.Commit(report))
+            {
+                final.Logic.Reset(true);
+                if (batches.Count > 1) NotifyInterrupted(plans);
+            }
+        }
+
+        private static void NotifyInterrupted(Dictionary<IFreeTradeAnalyzer, TradeSequence> plans)
+        {
+            foreach (var plan in plans)
+            {
+                try { plan.Value.OnConfirmationFailed?.Invoke(); }
+                catch (Exception ex) { Helpers.Logger.WriteLog(plan.Key.ProviderName, ex.Message); }
+            }
+        }
+
+        // Align final batches so every provider can append ordinary orders in
+        // the same exchange. Earlier batches must fill exactly or be discarded.
+        private static IFreeTradeAnalyzer? StageBatches(TradeContext initial,
+            Dictionary<IFreeTradeAnalyzer, TradeSequence> plans, List<TradeBatch> batches,
+            AutomationMarketReport report, IReadOnlyList<AutomationRequest> requests)
+        {
+            int depth = plans.Values.Select(p => p.Batches.Count).DefaultIfEmpty(1).Max();
+            var context = initial;
+            for (int index = 0; index < depth; index++)
+            {
+                var logic = index == 0 ? initial.Logic :
+                    Helpers.InventoryHelper.CreateAndInitInventoryLogic(initial.Party, initial.Settlement);
+                if (logic == null) return plans.First(p => p.Value.Batches.Count == depth).Key;
+                if (index > 0)
+                {
+                    // Staged rosters already reflect preceding transfers. Carry
+                    // projected cash forward because gold settles on confirmation.
+                    var inventory = TradeContextFactory.Create(initial.Party, initial.Settlement, logic, BuildSellableItems(requests));
+                    context = new TradeContext(initial.Settlement, initial.Party, logic,
+                        context.AvailableGold, context.AvailableMerchantGold, inventory.SellPricesAreStatic,
+                        inventory.CargoCapacityBalance, inventory.EnforceCargoLimit, inventory.FreeAnimalSlots,
+                        inventory.MaxPackAnimalPurchases, inventory.SellableItems);
+                }
+                var batch = new TradeBatch(logic);
+                batches.Add(batch);
+                foreach (var entry in plans)
+                {
+                    int offset = index + entry.Value.Batches.Count - depth;
+                    if (offset < 0) continue;
+                    var proposal = entry.Value.Batches[offset];
+                    foreach (var action in proposal.Actions)
+                    {
+                        bool buy = action.ActionType == TradeActionType.Buy;
+                        if ((!buy && action.ActionType != TradeActionType.Sell) || action.Quantity <= 0 ||
+                            action.EquipmentElement.Item == null) return entry.Key;
+                        var side = buy ? InventoryLogic.InventorySide.OtherInventory : InventoryLogic.InventorySide.PlayerInventory;
+                        if (!logic.CheckItemRosterHasElement(side, new ItemRosterElement(action.EquipmentElement, action.Quantity), action.Quantity))
+                            return entry.Key;
+                        if (logic.GetSoldItems().Concat(logic.GetBoughtItems()).Any(f =>
+                            f.Item1.EquipmentElement.Equals(action.EquipmentElement))) return entry.Key;
+
+                        var single = new TradeProposal(new List<TradeAction> { action });
+                        int limit = buy ? context.AvailableGold : context.AvailableMerchantGold;
+                        int debt = logic.TransactionDebt;
+                        context = ExecuteTradeProposal(single, context, logic, report, entry.Key.ProviderName,
+                            AutomationTransactionStage.FreeTrade, batch.Reports, exactQuantity: true);
+                        int total = (logic.TransactionDebt - debt) * (buy ? 1 : -1);
+                        var fills = buy ? logic.GetBoughtItems() : logic.GetSoldItems();
+                        if (total <= 0 || (action.ExpectedGold.HasValue && total != action.ExpectedGold.Value)
+                            || total > limit
+                            || !fills.Any(f => f.Item1.EquipmentElement.Equals(action.EquipmentElement) &&
+                                f.Item1.Amount == action.Quantity)) return entry.Key;
+                    }
+                    batch.Receipts.Add(proposal);
+                }
+            }
+            return null;
+        }
+    }
+}

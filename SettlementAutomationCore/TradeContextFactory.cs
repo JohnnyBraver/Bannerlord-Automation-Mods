@@ -27,9 +27,13 @@ namespace SettlementAutomationCore
             int minDaysExpensesToKeep = settings?.MinDaysExpensesToKeep ?? 10;
             int expenseReserve = Math.Max(minimumGoldReserve, dailyWage * minDaysExpensesToKeep);
             int heroGold = hero?.Gold ?? 0;
-            int availableGold = Math.Max(0, heroGold - expenseReserve);
+            // Pending transfers already changed the live rosters, but the
+            // gold transfer happens only on confirmation of this transaction.
+            int pending = logic.TransactionDebt;
+            int availableGold = Math.Max(0, heroGold - expenseReserve - pending);
             int availableMerchantGold = Math.Max(0, Helpers.InventoryHelper.GetSettlementTradeGold(settlement, int.MaxValue));
 
+            availableMerchantGold = (int)Math.Max(0, Math.Min(int.MaxValue, (long)availableMerchantGold + pending));
             float currentWeight = Helpers.InventoryHelper.GetRosterWeight(party.ItemRoster);
             int reservePercent = settings?.ReserveCarryCapacityPercent ?? 0;
             float usableCargoLimit = party.InventoryCapacity * (100 - reservePercent) / 100f;

@@ -7,12 +7,13 @@ using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.ViewModelCollection.Inventory;
 using TaleWorlds.Core;
+using TaleWorlds.Library;
 using SettlementAutomationCore;
 using SettlementAutomationCore.Transactions;
 
 namespace TradeOptimizer
 {
-    public class TradeOptimizerProvider : IPreSellProvider, IFreeTradeAnalyzer, IAutomationReportProvider
+    public class TradeOptimizerProvider : ITradeSequenceProvider, IAutomationReportProvider
     {
         public string ProviderName => "TradeOptimizer";
 
@@ -207,67 +208,129 @@ namespace TradeOptimizer
             public bool IsSale { get; }
         }
 
-        private List<TradeOrder> SimulateAndCollectOrders(MobileParty party, Settlement settlement, bool runSell, bool runBuy, HashSet<string>? excludedItems = null, bool isMainCall = true)
-        {
-            var orders = new List<TradeOrder>();
-            var settings = Settings.Instance;
-            if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement) return orders;
-
-            // Check if enough campaign days have passed to let the initial economy stabilize
-            float elapsedDays = Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow;
-            if (elapsedDays < settings.InitialSettlementDaysDelay)
-            {
-                TradingEngine.WriteLog($"[Settling Period] Skipped auto-trade simulation for {settlement.Name} (Campaign Day {elapsedDays:F1} < Settling Limit {settings.InitialSettlementDaysDelay})");
-                return orders;
-            }
-
-            using var pricingSession = TradePricingSession.CreateSimulated(party, settlement);
-            if (pricingSession == null) return orders;
-            var tempLogic = pricingSession.Logic;
-
-            Func<TaleWorlds.Core.WeaponComponentData, TaleWorlds.Core.ItemObject.ItemUsageSetFlags> dummyFunc = w => (TaleWorlds.Core.ItemObject.ItemUsageSetFlags)0;
-            var vm = new SPInventoryVM(tempLogic, false, dummyFunc);
-
-            var playerElements = tempLogic.GetElementsInRoster(InventoryLogic.InventorySide.PlayerInventory);
-            var lockKeys = InventoryLockHelper.GetCurrentLockKeys();
-            var sellableItems = playerElements
-                .Where(el => el.EquipmentElement.Item != null)
-                .GroupBy(el => TradingEngine.GetTradeIdentityKey(el.EquipmentElement))
-                .Select(g => new SellableItem(
-                    g.First().EquipmentElement,
-                    g.Sum(el => InventoryLockHelper.IsLocked(el.EquipmentElement, lockKeys) ? 0 : el.Amount)))
-                .ToList();
-            var tradeContext = TradeContextFactory.Create(party, settlement, tempLogic, sellableItems);
-
-            // Run optimization on cloned trade rosters so demand-sensitive prices shift safely.
-            var plan = TradingEngine.PlanOptimization(vm, runSell, runBuy, tradeContext, excludedItems, applyTransfers: true);
-            if (settings.SimulationMode)
-            {
-                return orders;
-            }
-
-            orders.AddRange(plan.ToTradeOrders());
-            return orders;
-        }
-
-        // IPreSellProvider: handles XP-farm split transaction selling (pre-sell phase)
-        public List<TradeOrder> GetPreSellOrders(MobileParty party, Settlement settlement)
+        private static IEnumerable<RoundTripQuote> PlanRoundTrips(TradeContext context, IReadOnlyList<TradeAction> splitSales)
         {
             var settings = Settings.Instance;
-            if (settings == null || !settings.ModEnabled || !settings.ShouldSplitTransactions)
+            if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement ||
+                settings.PriceCrushBudget <= 0 || !settings.ShouldSplitTransactions || !context.Settlement.IsTown ||
+                Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay ||
+                (context.EnforceCargoLimit && context.NeedsToSellCargo)) yield break;
+
+            int budget = Math.Min(settings.PriceCrushBudget, context.AvailableGold);
+            var merchant = context.Logic.GetElementsInRoster(InventoryLogic.InventorySide.OtherInventory).ToList();
+            var candidates = new List<RoundTripQuote>();
+            foreach (var stack in context.Logic.GetElementsInRoster(InventoryLogic.InventorySide.PlayerInventory))
             {
-                return new List<TradeOrder>();
+                var element = stack.EquipmentElement;
+                var item = element.Item;
+                if (item == null || stack.Amount <= 0 || element.ItemModifier != null || item.IsAnimal || item.IsMountable ||
+                    splitSales.Any(s => s.EquipmentElement.Item == item) ||
+                    !merchant.Any(m => m.Amount > 0 && m.EquipmentElement.Equals(element)) ||
+                    !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode, settings.LivestockTradingMode,
+                        settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true) ||
+                    !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode, settings.LivestockTradingMode,
+                        settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, false)) continue;
+
+                int quantity = context.SellableItems.FirstOrDefault(s => s.Matches(element))?.AvailableQuantity ?? 0;
+                if (quantity <= 0 || quantity > stack.Amount ||
+                    !MarketPriceQueries.TryGetPurchaseHistory(stack, out int count, out _, TradingEngine.WriteLog) || count != 0)
+                    continue;
+                float reference = PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
+                int price = context.Logic.GetItemPrice(element, true);
+                float limit = reference * Math.Min(settings.GoodBuyThreshold, settings.BuyPriceThresholdFactor);
+                if (price <= 0 || price > limit || price >= reference) continue;
+                if ((settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Count)
+                    && (settings.BuyCountCapMode == BuyCapMode.PerVisit ? quantity : stack.Amount) > settings.MaxStackSizeToBuy)
+                    continue;
+
+                var quote = RoundTripQuote.Estimate(context, element, quantity);
+                if (quote == null || quote.PeakBuyPrice > limit || quote.NetCost < 0 || quote.NetCost > budget ||
+                    quote.NetCost >= reference * quantity - quote.Cost) continue;
+                if ((settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Value)
+                    && (settings.BuyValueCapMode == BuyCapMode.PerVisit ? quote.Cost : (long)stack.Amount * price) > settings.MaxStackValueToBuy)
+                    continue;
+                candidates.Add(quote);
             }
-            return SimulateAndCollectOrders(party, settlement, runSell: true, runBuy: false, isMainCall: true);
+
+            foreach (var quote in candidates.OrderBy(q => (double)q.NetCost / q.Quantity))
+            {
+                if (quote.NetCost > budget) continue;
+                budget -= quote.NetCost;
+                if (settings.SimulationMode)
+                    TradingEngine.WriteLog($"[Price Crush preview] {quote.Quantity}x {quote.Element.Item.Name}: sell {quote.Revenue}d, rebuy {quote.Cost}d, cost {quote.NetCost}d");
+                else yield return quote;
+            }
         }
 
-        // IFreeTradeAnalyzer: analyzes market and returns a TradeProposal within the given context limits
-        public TradeProposal AnalyzeMarket(TradeContext context)
+        public TradeSequence? PlanSequence(TradeContext context)
+        {
+            var splits = Analyze(context, true, Array.Empty<TradeAction>(), Array.Empty<RoundTripQuote>());
+            var quotes = PlanRoundTrips(context, splits.Actions).ToList();
+            if (splits.Actions.Count == 0 && quotes.Count == 0) return null;
+
+            TradeSequence MakeSequence(IReadOnlyList<RoundTripQuote> selected)
+            {
+                var sales = new TradeProposal(new List<TradeAction>(splits.Actions));
+                var buys = new TradeProposal(new List<TradeAction>());
+                foreach (var q in selected)
+                {
+                    sales.Actions.Add(new TradeAction(q.Element, q.Quantity, TradeActionType.Sell) { ExpectedGold = q.Revenue });
+                    buys.Actions.Add(new TradeAction(q.Element, q.Quantity, TradeActionType.Buy) { ExpectedGold = q.Cost });
+                }
+                sales.OnConfirmed = (sold, _) =>
+                {
+                    foreach (var (stack, gold) in sold.Where(f => splits.Actions.Any(a => a.EquipmentElement.Equals(f.Stack.EquipmentElement))))
+                        TradingEngine.WriteLog($"[Split sale confirmed] {context.Settlement.Name}: {stack.Amount}x {stack.EquipmentElement.Item.Name} for {gold}d");
+                };
+                buys.OnConfirmed = (_, bought) =>
+                {
+                    foreach (var q in selected)
+                    {
+                        if (!bought.Any(f => f.Stack.EquipmentElement.Equals(q.Element) && f.Stack.Amount >= q.Quantity))
+                            continue;
+                        ReportCrush($"[Price Crush] {context.Settlement.Name}: sold {q.Quantity}x {q.Element.Item.Name} for {q.Revenue}d, rebought for {q.Cost}d. Net cost {q.NetCost}d.");
+                    }
+                };
+                return new TradeSequence(new[] { sales, buys }, next => Analyze(next, false, splits.Actions, selected));
+            }
+
+            var sequence = MakeSequence(quotes);
+            if (quotes.Count > 0)
+            {
+                if (splits.Actions.Count > 0) sequence.Fallback = MakeSequence(Array.Empty<RoundTripQuote>());
+                sequence.OnConfirmationFailed = () => ReportCrush("[Price Crush] Sale completed but repurchase failed.");
+            }
+            return sequence;
+        }
+
+        private static void ReportCrush(string message)
+        {
+            TradingEngine.WriteLog(message);
+            if (SettlementAutomationCore.Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off)
+                InformationManager.DisplayMessage(new InformationMessage(message));
+        }
+
+        public TradeProposal AnalyzeMarket(TradeContext context) =>
+            Analyze(context, false, Array.Empty<TradeAction>(), Array.Empty<RoundTripQuote>());
+
+        private static TradeProposal Analyze(TradeContext context, bool initial, IReadOnlyList<TradeAction> sold,
+            IReadOnlyList<RoundTripQuote> rebuys)
         {
             var actions = new List<TradeAction>();
             var settings = Settings.Instance;
             if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement)
                 return new TradeProposal(actions);
+
+            if (initial && (!settings.ShouldSplitTransactions || settings.SimulationMode))
+                return new TradeProposal(actions);
+
+            if (sold.Count > 0 && settings.ShouldSplitTransactions)
+            {
+                string summary = string.Join(", ", sold.Take(3).Select(s => $"{s.Quantity}x {s.EquipmentElement.Item.Name}"));
+                string extra = sold.Count > 3 ? $" and {sold.Count - 3} more" : "";
+                if (SettlementAutomationCore.Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off)
+                    InformationManager.DisplayMessage(new InformationMessage($"[Trade] Split sale confirmed at {context.Settlement.Name}: {summary}{extra}."));
+            }
 
             var party = context.Party;
             var settlement = context.Settlement;
@@ -289,8 +352,8 @@ namespace TradeOptimizer
             Func<TaleWorlds.Core.WeaponComponentData, TaleWorlds.Core.ItemObject.ItemUsageSetFlags> dummyFunc = w => (TaleWorlds.Core.ItemObject.ItemUsageSetFlags)0;
             var vm = new SPInventoryVM(tempLogic, false, dummyFunc);
 
-            bool runSell = !settings.ShouldSplitTransactions;
-            bool runBuy = true;
+            var excluded = new HashSet<string>(sold.Select(item =>
+                TradingEngine.GetTradeIdentityKey(item.EquipmentElement)), StringComparer.Ordinal);
             var planningContext = new TradeContext(
                 context.Settlement,
                 context.Party,
@@ -304,13 +367,44 @@ namespace TradeOptimizer
                 context.MaxPackAnimalPurchases,
                 context.SellableItems);
 
-            var plan = TradingEngine.PlanOptimization(vm, runSell, runBuy, planningContext, applyTransfers: true);
+            var plan = TradingEngine.PlanOptimization(vm, true, !initial, planningContext, excluded,
+                applyTransfers: true, automatic: true, initialSales: initial, rebuys: rebuys);
             if (settings.SimulationMode)
             {
                 return new TradeProposal(actions);
             }
 
-            return plan.ToTradeProposal();
+            var proposal = plan.ToTradeProposal();
+            var swaps = plan.Actions.Where(a => a.Phase == TradePlanPhase.MarginSwap).ToList();
+            if (swaps.Count > 0)
+            {
+                proposal.OnConfirmed = (sales, purchases) =>
+                {
+                    // Direct and swap orders can share a stack. Only label the
+                    // swap complete when its entire combined order was filled.
+                    bool complete = swaps.All(a =>
+                    {
+                        var fills = a.Kind == PlannedTradeActionKind.Sell ? sales : purchases;
+                        int requested = plan.Actions.Where(x => x.Kind == a.Kind && x.IdentityKey == a.IdentityKey).Sum(x => x.Quantity);
+                        if (a.Kind == PlannedTradeActionKind.Buy)
+                            requested += rebuys.Where(q => q.Element.Equals(a.EquipmentElement)).Sum(q => q.Quantity);
+                        return fills.Where(x => x.Stack.EquipmentElement.Equals(a.EquipmentElement)).Sum(x => x.Stack.Amount) == requested;
+                    });
+                    if (!complete)
+                    {
+                        TradingEngine.WriteLog($"[Margin Swap] {settlement.Name}: planned swaps could not all be confirmed.");
+                        return;
+                    }
+                    string Describe(PlannedTradeActionKind kind) => string.Join(", ", swaps.Where(a => a.Kind == kind)
+                        .Select(a => $"{a.Quantity}x {a.ItemName}"));
+                    string message = $"[Margin Swap] {settlement.Name}: sold {Describe(PlannedTradeActionKind.Sell)} to buy {Describe(PlannedTradeActionKind.Buy)}.";
+                    TradingEngine.WriteLog(message);
+                    if (SettlementAutomationCore.Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off)
+                        InformationManager.DisplayMessage(new InformationMessage(message));
+                };
+            }
+            return proposal;
         }
+
     }
 }

@@ -10,7 +10,7 @@ namespace TradeOptimizer.Tests
         public void AnalyzeMarket_DoesNotRunSecondSellSimulationForSplitTransactions()
         {
             string source = ReadSource("TradeOptimizer", "TradeOptimizerProvider.cs");
-            string analyzeMarket = SliceMethod(source, "public TradeProposal AnalyzeMarket");
+            string analyzeMarket = SliceMethod(source, "private static TradeProposal Analyze(");
 
             Assert.DoesNotContain("SimulateAndCollectOrders", analyzeMarket);
         }
@@ -28,14 +28,14 @@ namespace TradeOptimizer.Tests
 
 
         [Fact]
-        public void TradingEngine_KeepsMarginSwappingBehindExplicitSetting()
+        public void TradingEngine_UsesBalancedMarginSwapping()
         {
             string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
             string evaluator = ReadSource("TradeOptimizer", "TradeBuyCandidateEvaluator.cs");
 
             Assert.Contains("bool marginSwappingEnabled = settings.EnableMarginSwapping;", source);
-            Assert.Contains("marginSwappingEnabled", source);
-            Assert.Contains("SwapCandidatePair.Empty", source);
+            Assert.Contains("input.Stance == TradingStance.Balanced", evaluator);
+            Assert.Contains("SwapCandidateSet.Empty", source);
             Assert.Contains("FindWorstOwnedSwapCandidates", source);
             Assert.Contains("TradeBlockReason.Overburdened", evaluator);
         }
@@ -48,7 +48,7 @@ namespace TradeOptimizer.Tests
 
             Assert.Contains("input.BuyCapPolicy == BuyCapPolicy.Count || input.BuyCapPolicy == BuyCapPolicy.Both", source);
             Assert.Contains("input.BuyCapPolicy == BuyCapPolicy.Value || input.BuyCapPolicy == BuyCapPolicy.Both", source);
-            Assert.Contains("input.BuyCountCapMode == BuyCapMode.PerVisit ? input.BoughtSoFar : input.CurrentlyOwned", source);
+            Assert.Contains("input.BuyCountCapMode == BuyCapMode.PerVisit ? input.BoughtSoFar + input.PriorRebuyCount : input.CurrentlyOwned", source);
             Assert.Contains("input.VisitSpentSoFar + input.CurrentPrice", source);
             Assert.Contains("(input.CurrentlyOwned + 1) * input.CurrentPrice", source);
         }
@@ -79,16 +79,11 @@ namespace TradeOptimizer.Tests
         public void Provider_UsesPlannerRecordedActionsInsteadOfInventoryDiff()
         {
             string source = ReadSource("TradeOptimizer", "TradeOptimizerProvider.cs");
-            string collectOrders = SliceMethod(source, "private List<TradeOrder> SimulateAndCollectOrders");
-            string analyzeMarket = SliceMethod(source, "public TradeProposal AnalyzeMarket");
+            string analyzeMarket = SliceMethod(source, "private static TradeProposal Analyze(");
 
-            Assert.Contains("TradingEngine.PlanOptimization", collectOrders);
-            Assert.Contains("plan.ToTradeOrders()", collectOrders);
             Assert.Contains("TradingEngine.PlanOptimization", analyzeMarket);
             Assert.Contains("plan.ToTradeProposal()", analyzeMarket);
-            Assert.DoesNotContain("finalPlayerCounts", collectOrders);
             Assert.DoesNotContain("finalPlayerCounts", analyzeMarket);
-            Assert.DoesNotContain("eqElementMap", collectOrders);
             Assert.DoesNotContain("eqElementMap", analyzeMarket);
         }
 
@@ -96,11 +91,8 @@ namespace TradeOptimizer.Tests
         public void Provider_HonorsSimulationModeBeforeReturningExecutableTrades()
         {
             string source = ReadSource("TradeOptimizer", "TradeOptimizerProvider.cs");
-            string collectOrders = SliceMethod(source, "private List<TradeOrder> SimulateAndCollectOrders");
-            string analyzeMarket = SliceMethod(source, "public TradeProposal AnalyzeMarket");
+            string analyzeMarket = SliceMethod(source, "private static TradeProposal Analyze(");
 
-            Assert.Contains("if (settings.SimulationMode)", collectOrders);
-            Assert.Contains("return orders;", collectOrders);
             Assert.Contains("if (settings.SimulationMode)", analyzeMarket);
             Assert.Contains("return new TradeProposal(actions);", analyzeMarket);
         }
@@ -110,19 +102,19 @@ namespace TradeOptimizer.Tests
         {
             string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
 
-            Assert.Contains("settings.LootHandling == LootHandlingMode.Liquidate || settings.LootHandling == LootHandlingMode.XPFarm", source);
-            Assert.Contains("settings.LootHandling != LootHandlingMode.Profit", source);
-            Assert.Contains("LootHandlingMode.XPFarm) && sold > 0", source);
+            Assert.Contains("isLoot && settings.LootHandling == LootHandlingMode.Liquidate", source);
+            Assert.Contains("settings.LootHandling == LootHandlingMode.PreserveXp && stack.Mixed", source);
+            Assert.Contains("Math.Min(maxSellable, stack.Purchased.GetValueOrDefault())", source);
         }
 
         [Fact]
-        public void TradePlanner_AppliesCategoryPolicyToXpFarmActivation()
+        public void TradePlanner_AppliesCategoryPolicyToSplitSales()
         {
             string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
-            string activation = SliceMethod(source, "private static void PlanXpFarmActivation");
+            string sales = SliceMethod(source, "private static void PlanSellPhase");
 
-            Assert.Contains("TradeCandidatePolicy.CanTradeByMode", activation);
-            Assert.Contains("isBuy: true", activation);
+            Assert.Contains("TradeCandidatePolicy.CanTradeByMode", sales);
+            Assert.Contains("isBuy: false", sales);
         }
 
         [Fact]
@@ -131,7 +123,7 @@ namespace TradeOptimizer.Tests
             string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
 
             Assert.Contains("RemainingAnimalSlots = request.TradeContext.FreeAnimalSlots", source);
-            Assert.Contains("request.TradeContext.FreeAnimalSlots - state.TotalAnimalsBoughtInSim", source);
+            Assert.Contains("AnimalsBoughtSoFar = state.TotalAnimalsBoughtInSim", source);
             Assert.DoesNotContain("HerdingCalculator.GetRemainingAnimalSlots", source);
         }
 

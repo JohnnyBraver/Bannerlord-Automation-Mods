@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bannerlord Versioning"
+  short_description: "Choose mod versions and minimum Core dependencies"
+  default_prompt: "Use $bannerlord-versioning to review the pending mod changes and recommend versions and dependency minimums."

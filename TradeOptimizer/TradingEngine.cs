@@ -49,7 +49,7 @@ namespace TradeOptimizer
             bool isBuyPhase,
             TradeContext tradeContext,
             HashSet<string>? excludedItems = null,
-            bool? applyTransfers = null)
+            bool? applyTransfers = null, bool automatic = false, bool initialSales = false, IReadOnlyList<RoundTripQuote>? rebuys = null)
         {
             if (tradeContext == null) throw new ArgumentNullException(nameof(tradeContext));
 
@@ -67,7 +67,7 @@ namespace TradeOptimizer
                 tradeContext,
                 settings,
                 excludedItems,
-                applyTransfers ?? !settings.SimulationMode);
+                applyTransfers ?? !settings.SimulationMode, automatic, initialSales, rebuys);
 
             return new TradePlanner().CreatePlan(request);
         }

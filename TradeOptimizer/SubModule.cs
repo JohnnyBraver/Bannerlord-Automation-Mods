@@ -93,9 +93,9 @@ namespace TradeOptimizer
             if (game.GameType is Campaign)
             {
                 UnregisterAutomationHooks();
+                PricingService.ClearCache();
 
                 _provider = new TradeOptimizerProvider();
-                AutomationRegistry.RegisterPreSellProvider(_provider);
                 AutomationRegistry.RegisterFreeTradeAnalyzer(_provider);
                 AutomationRegistry.RegisterReportProvider(_provider);
             }
@@ -105,13 +105,13 @@ namespace TradeOptimizer
         {
             base.OnGameEnd(game);
             UnregisterAutomationHooks();
+            PricingService.ClearCache();
         }
 
         private static void UnregisterAutomationHooks()
         {
             if (_provider != null)
             {
-                AutomationRegistry.UnregisterPreSellProvider(_provider);
                 AutomationRegistry.UnregisterFreeTradeAnalyzer(_provider);
                 AutomationRegistry.UnregisterReportProvider(_provider);
                 _provider = null;

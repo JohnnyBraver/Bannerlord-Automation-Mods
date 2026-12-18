@@ -16,7 +16,7 @@ namespace TradeOptimizer.Tests
             Assert.Equal(4, settings.TopTradeGoodsToReport);
             Assert.True(settings.ApplyTradeReportLimitPerSide);
             Assert.Equal(TradeReportSortMode.PaidPrice, settings.TradeReportSort);
-            Assert.False(settings.EnableMarginSwapping);
+            Assert.True(settings.EnableMarginSwapping);
             Assert.Equal(BuyCapPolicy.None, settings.BuyCapPolicy);
             Assert.Equal(BuyCapMode.PerVisit, settings.BuyCountCapMode);
             Assert.Equal(BuyCapMode.PerVisit, settings.BuyValueCapMode);

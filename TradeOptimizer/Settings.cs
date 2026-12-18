@@ -53,7 +53,7 @@ namespace TradeOptimizer
     public enum LootHandlingMode
     {
         Liquidate,
-        XPFarm,
+        PreserveXp,
         Profit
     }
 
@@ -169,8 +169,8 @@ namespace TradeOptimizer
 
         private static readonly IReadOnlyList<LootHandlingModeOption> LootHandlingModeOptions = new List<LootHandlingModeOption>
         {
-            new LootHandlingModeOption("Liquidate (Sell All)", LootHandlingMode.Liquidate),
-            new LootHandlingModeOption("XP Farm (Sell & Rebuy)", LootHandlingMode.XPFarm),
+            new LootHandlingModeOption("Liquidate (Untracked Stacks)", LootHandlingMode.Liquidate),
+            new LootHandlingModeOption("Preserve XP (Split Mixed Sales)", LootHandlingMode.PreserveXp),
             new LootHandlingModeOption("Profit (Treat as Normal)", LootHandlingMode.Profit)
         };
 
@@ -220,7 +220,7 @@ namespace TradeOptimizer
         public bool AutoTradeOnEnterSettlement { get; set; } = true;
 
         [SettingPropertyBool("Simulation Mode (Dry Run)", RequireRestart = false,
-            HintText = "Show what the mod WOULD buy/sell without making real trades. Great for tuning thresholds.", Order = 2)]
+            HintText = "Preview one trade pass without executing it. The second half of a split sale requires a confirmed transaction and is not previewed.", Order = 2)]
         [SettingPropertyGroup("General", GroupOrder = 0)]
         public bool SimulationMode { get; set; } = false;
 
@@ -236,22 +236,22 @@ namespace TradeOptimizer
             new Dropdown<PricingReferenceModeOption>(PricingReferenceModeOptions, 0);
 
         [SettingPropertyDropdown("Cost Basis Mode", RequireRestart = false,
-            HintText = "Perk-Based: uses purchase cost if Tier 1 perks owned. Always: always uses purchase cost. Never: always sells relative to market averages.", Order = 2)]
+            HintText = "Perk-Based uses tracked purchase cost after the first Trade perk. Always uses it even before that perk. Select Never to use only market references. Missing costs fall back to market prices.", Order = 2)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public Dropdown<CostBasisModeOption> CostBasisDropdown { get; set; } =
             new Dropdown<CostBasisModeOption>(CostBasisModeOptions, 0);
 
         [SettingPropertyDropdown("Trading Stance", RequireRestart = false,
-            HintText = "Balanced: sells at margin, holds cheap items unless usable cargo is at or above Cargo Limit Threshold. Max Profit: always holds cheap items.", Order = 3)]
+            HintText = "Balanced can swap cargo for a better trade when full, subject to Good Buy and cargo rules. Max Profit holds cheap items and never forces swaps.", Order = 3)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public Dropdown<TradingStanceOption> TradingStanceDropdown { get; set; } =
             new Dropdown<TradingStanceOption>(TradingStanceOptions, 0);
 
         [SettingPropertyDropdown("Loot Handling Mode", RequireRestart = false,
-            HintText = "Liquidate: sell loot immediately. XP Farm: sell loot to crash price, rebuy in Transaction 2. Profit: evaluate normal.", Order = 4)]
+            HintText = "Profit uses normal thresholds. With either first Trade perk, Preserve XP sells purchased units of mixed stacks at cost or better when sell rules pass, then checks the remainder on automatic trade. Manual trade stops at the split. Liquidate sells fully untracked stacks at any positive price. Before Tier 1 all modes use Profit.", Order = 4)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public Dropdown<LootHandlingModeOption> LootHandlingDropdown { get; set; } =
-            new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 2);
+            new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 1);
 
         private float _buyPriceThresholdFactor = 0.80f;
         [SettingPropertyFloatingInteger("Buy Price Threshold", 0.5f, 1.30f, "#0.00", RequireRestart = false,
@@ -303,10 +303,32 @@ namespace TradeOptimizer
             set => _cargoLimitThreshold = (float)System.Math.Round(value / 0.05f) * 0.05f;
         }
 
-        [SettingPropertyBool("Enable Margin Swapping", RequireRestart = false,
-            HintText = "Allow selling lower-margin owned items to free up cargo space when buying higher-margin items. Experimental. Default: False.", Order = 10)]
+        [SettingPropertyInteger("Swap Opportunity Cost (%)", 0, 100, RequireRestart = false,
+            HintText = "Balanced only. Maximum share of a new buy's estimated profit you can give up by selling cargo early. At 50%, a 20d gain allows up to 10d forgone. 0 disables swaps. A swap must still improve profit and profit per weight.", Order = 10)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
-        public bool EnableMarginSwapping { get; set; } = false;
+        public int SwapOpportunityCostPercent { get; set; } = 50;
+
+        public bool EnableMarginSwapping => Stance == TradingStance.Balanced && SwapOpportunityCostPercent > 0;
+
+        [SettingPropertyInteger("Price Crush Budget (denars)", 0, 5000, RequireRestart = false,
+            HintText = "0 disables. With Preserve XP and Tier 1, automatically sell and rebuy fully untracked goods at a town already offering a Good Buy. Limits net cost per visit. Rebuys count toward buy caps. XP requires a later profitable sale.", Order = 14)]
+        [SettingPropertyGroup("Trading Policies", GroupOrder = 2)]
+        public int PriceCrushBudget { get; set; } = 0;
+
+        [SettingPropertyBool("Sell Surplus Food", RequireRestart = false,
+            HintText = "Balanced with a first Trade perk can sell excess untracked food at a lower threshold. Preserve XP also allows sales down to purchase cost on mixed stacks. Automatic trade only. Core reservations still apply.", Order = 11)]
+        [SettingPropertyGroup("Trading Policies", GroupOrder = 2)]
+        public bool SellSurplusFood { get; set; }
+
+        [SettingPropertyInteger("Surplus Food Stock Limit", 0, 2000, RequireRestart = false,
+            HintText = "Per food type. Only the relaxed sale rule uses this limit. Normal sales still follow Core reservations.", Order = 12)]
+        [SettingPropertyGroup("Trading Policies", GroupOrder = 2)]
+        public int FoodStockLimit { get; set; } = 100;
+
+        [SettingPropertyFloatingInteger("Surplus Food Sell Threshold", 0.5f, 1.5f, "#0.00", RequireRestart = false,
+            HintText = "Minimum fraction of the market reference for surplus sales. 1.00 means market price.", Order = 13)]
+        [SettingPropertyGroup("Trading Policies", GroupOrder = 2)]
+        public float FoodSurplusThreshold { get; set; } = 1f;
 
         [SettingPropertyDropdown("Food Trading Policy", RequireRestart = false,
             HintText = "Control how food items are auto-traded.", Order = 1)]
@@ -392,7 +414,7 @@ namespace TradeOptimizer
         public CostBasisMode CostBasis => CostBasisDropdown.SelectedValue.Value;
         public TradingStance Stance => TradingStanceDropdown.SelectedValue.Value;
         public LootHandlingMode LootHandling => LootHandlingDropdown.SelectedValue.Value;
-        public bool ShouldSplitTransactions => LootHandling == LootHandlingMode.XPFarm;
+        public bool ShouldSplitTransactions => LootHandling == LootHandlingMode.PreserveXp && PricingService.HasTier1Perks();
 
         public TradingMode FoodTradingMode => FoodTradingModeDropdown.SelectedValue.Value;
         public BuyCapPolicy BuyCapPolicy => BuyCapPolicyDropdown.SelectedValue.Value;

@@ -116,6 +116,8 @@ namespace TradeOptimizer.Tests
         public void Evaluate_MarginSwapRequiresExplicitBetterSwapCandidate()
         {
             var input = ViableInput();
+            input.Stance = TradingStance.Balanced;
+            input.SwapFreedCargo = 2f;
             input.MarginSwappingEnabled = true;
             input.FreeCargo = 0.1f;
             input.ItemWeight = 2f;

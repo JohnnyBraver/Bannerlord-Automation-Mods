@@ -1,5 +1,27 @@
 # Changelog - Trade Optimizer
 
+## [v0.8.0] - Unreleased
+
+Requires Settlement Automation Core v0.7.1 or newer for purchase history and multi-transaction trading.
+
+### Changed
+
+- **Balanced trading** can sell cargo to make room for a better buy. The new Swap Opportunity Cost slider replaces the toggle and defaults to 50%. A purchase with 20d of expected profit can give up at most 10d by selling early. Set it to 0 to disable swaps. Max Profit never forces a swap.
+- **Preserve XP** replaces XP Farm and is the default for new settings. Existing Profit selections stay on Profit. Buying a few matching units cannot make the rest of a stack eligible for Trade XP.
+- With either first Trade perk, Preserve XP can sell purchased units from a mixed stack separately, then reassess the remainder during the same automatic visit. Manual trading and dry runs stop at the purchased quantity. Before Tier 1, all loot modes use Profit rules. The explicit Always cost basis override still applies.
+
+### Added
+
+- **Price Crush Budget** defaults to 0 (off). With Tier 1 and Preserve XP, a town already offering a Good Buy can buy unreserved goods from a fully untracked stack. The optimizer buys them back in the second transaction before ordinary purchases. The budget limits the net cost per visit. Buy caps include repurchases. Earning Trade XP still requires a later profitable sale.
+- **Sell Surplus Food** is optional in Balanced with Tier 1. Its relaxed threshold defaults to market price above 100 units per food type. Preserve XP can sell the purchased portion of mixed food at break-even or better. Core reservations still apply.
+- Reports show confirmed swaps, split sales and price crush costs. Inventory logs distinguish tracked purchases from untracked stock, which can include loot, gifts and production.
+
+### Fixed
+
+- Simulated town prices respond to quantity changes. Market benchmarks remain stable across visits on the same campaign day.
+- Purchase costs now come from the game's ledger. The previous lookup could classify purchased goods as unpriced.
+- Swaps check category, price, expected profit, cargo, buy caps and available gold after reserves. Goods sold to free cargo cannot be bought back during that stop.
+
 ## [v0.7.0] - 2026-12-16
 
 ### Changed

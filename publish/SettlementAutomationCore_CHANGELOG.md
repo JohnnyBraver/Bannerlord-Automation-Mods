@@ -1,5 +1,21 @@
 # Changelog - Settlement Automation Core
 
+## [v0.7.1] - Unreleased
+
+Required by Trade Optimizer v0.8.0. The existing single-transaction provider interface remains available.
+
+### Added
+
+- Providers can submit ordered buy and sell batches through `ITradeSequenceProvider`. Core checks quantities, optional price totals, budgets and inventory reservations before confirmation. The final batch can include ordinary trades.
+- Providers can supply a fallback sequence for failed staging and callbacks for confirmed transfers or interrupted sequences.
+- Purchase history queries return the recorded quantity and average cost. The query distinguishes an unavailable ledger from an item with no purchases.
+
+### Fixed
+
+- **Settlement access:** Check vanilla's Trade and Recruit Troops actions independently before running market or recruitment automation in towns and villages.
+- **Food reserves:** Apply general food targets across the whole inventory after accounting for variety targets and locked supplies, so excess food is available to sell.
+- **Town trade simulation:** Update simulated town stock after each transfer so that price and profit estimates reflect the planned quantity without modifying the live market.
+
 ## [v0.7.0] - 2026-12-16
 
 ### Changed
