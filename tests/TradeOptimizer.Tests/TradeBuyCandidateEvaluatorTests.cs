@@ -5,6 +5,62 @@ namespace TradeOptimizer.Tests
     public class TradeBuyCandidateEvaluatorTests
     {
         [Theory]
+        [InlineData(89, 100.72f, 23)] // Felt
+        [InlineData(87, 100.29f, 24)] // Wine
+        [InlineData(26, 29.07f, 24)]  // Grapes
+        public void MarunathVisibleDiscountQualifiesDespiteSpread(int quote, float reference, int discount)
+        {
+            var input = ViableInput();
+            input.Stance = TradingStance.Aggressive;
+            input.CurrentPrice = quote;
+            input.AveragePrice = reference;
+            Assert.Equal(TradeBlockReason.PriceThreshold, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.DisplayedDiscount = discount;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.BuyPriceThresholdFactor = 0.75f;
+            Assert.Equal(TradeBlockReason.PriceThreshold, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
+        [Fact]
+        public void GreenDoesNotOverrideProfitCargoOrPolicy()
+        {
+            var input = ViableInput();
+            input.DisplayedDiscount = 25;
+            input.CurrentPrice = 53;
+            input.CategoryAllowed = false;
+            Assert.Equal(TradeBlockReason.CategoryPolicy, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.CategoryAllowed = true;
+            input.FreeCargo = 0;
+            Assert.Equal(TradeBlockReason.Overburdened, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.FreeCargo = 100;
+            input.AveragePrice = 53;
+            Assert.Equal(TradeBlockReason.NoProfitExpected, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.AveragePrice = 60;
+            input.Stance = TradingStance.Balanced;
+            input.CargoFullness = 0.95f;
+            input.GoodBuyLimit = 30;
+            Assert.Equal(TradeBlockReason.CargoNearLimit, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
+        [Fact]
+        public void PriceRisingToNeutralEndsTooltipBuyingEvenWhenTheOldReferenceWouldPass()
+        {
+            var input = ViableInput();
+            // 79 / 99 is green, rounded to 20%. 80 / 99.5 is neutral.
+            input.CurrentPrice = 85;
+            input.AveragePrice = 110;
+            input.DisplayedDiscount = TradeCandidatePolicy.DisplayedPercent(79, 119, 2, selling: false);
+            Assert.Equal(20, input.DisplayedDiscount);
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.DisplayedDiscount = TradeCandidatePolicy.DisplayedPercent(80, 119, 2, selling: false);
+            Assert.Equal(0, input.DisplayedDiscount);
+            Assert.Equal(TradeBlockReason.PriceThreshold, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            Assert.Equal(0, TradeCandidatePolicy.DisplayedPercent(80, 120, 2, selling: false));
+            input.BuyPriceThresholdFactor = 0.85f;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+        }
+
+        [Theory]
         [InlineData("category", "CategoryPolicy")]
         [InlineData("stock", "MerchantStockDepleted")]
         [InlineData("herding", "HerdingLimitExceeded")]

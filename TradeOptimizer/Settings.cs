@@ -305,7 +305,7 @@ namespace TradeOptimizer
 
         private float _buyPriceThresholdFactor = 0.80f;
         [SettingPropertyFloatingInteger("Buy Price Threshold", 0.5f, 1.30f, "#0.00", RequireRestart = false,
-            HintText = "Buy items priced at or below this fraction of their average price. Maxes out at 1.30. Default: 0.80.", Order = 0)]
+            HintText = "Perk-Based town buys use the green tooltip discount. 0.80 accepts green, 0.75 requires 25% cheaper. Above 0.80, ordinary prices can also qualify against the market reference. Profit, cargo and other limits still apply. Default 0.80.", Order = 0)]
         [SettingPropertyGroup("Price Thresholds", GroupOrder = 3)]
         public float BuyPriceThresholdFactor
         {
@@ -315,7 +315,7 @@ namespace TradeOptimizer
 
         private float _sellPriceThresholdFactor = 1.30f;
         [SettingPropertyFloatingInteger("Sell Price Threshold", 0.80f, 2.0f, "#0.00", RequireRestart = false,
-            HintText = "Sell items priced at or above this fraction of their average price. Starts at 0.80. Default: 1.30.", Order = 1)]
+            HintText = "At 1.30, Perk-Based town sales require a visible premium of 30% or more. With Tier 1 and Perk-Based cost, tracked units instead require an actual offer at least 30% above average purchase cost. Below 1.30, ordinary prices can qualify against the market estimate.", Order = 1)]
         [SettingPropertyGroup("Price Thresholds", GroupOrder = 3)]
         public float SellPriceThresholdFactor
         {

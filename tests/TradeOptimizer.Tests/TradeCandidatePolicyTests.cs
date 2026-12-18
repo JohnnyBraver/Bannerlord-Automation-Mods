@@ -10,6 +10,33 @@ namespace TradeOptimizer.Tests
     public class TradeCandidatePolicyTests
     {
         [Fact]
+        public void TownSale_RechecksVisiblePremiumAfterEachTransfer()
+        {
+            var first = TradeCandidatePolicy.DisplayedPercent(131, 70, 2, selling: true);
+            var next = TradeCandidatePolicy.DisplayedPercent(130, 70, 2, selling: true);
+            Assert.Equal(30, first);
+            Assert.Equal(0, next);
+            Assert.True(TradeCandidatePolicy.PassesSellPriceThreshold(110, 100, 1.30f, first));
+            Assert.False(TradeCandidatePolicy.PassesSellPriceThreshold(140, 100, 1.35f, first));
+            Assert.False(TradeCandidatePolicy.PassesSellPriceThreshold(140, 100, 1.30f, next));
+            Assert.True(TradeCandidatePolicy.PassesSellPriceThreshold(126, 100, 1.25f, next));
+        }
+
+        [Fact]
+        public void PurchasedSale_UsesActualOfferUntilTrackedUnitsRunOut()
+        {
+            Assert.False(PricingService.UsesCostBasis(CostBasisMode.PerkBased, false));
+            Assert.True(PricingService.UsesCostBasis(CostBasisMode.PerkBased, true));
+            Assert.False(PricingService.UsesCostBasis(CostBasisMode.Never, true));
+            Assert.True(PricingService.UsesCostBasis(CostBasisMode.Always, false));
+            var stack = new TradeMarketStack(null!, default, default, null!, "grain", 50, 150, 100, 10, 100, 10);
+            Assert.True(stack.UsesCostAt(9));
+            Assert.False(stack.UsesCostAt(10));
+            Assert.True(TradeCandidatePolicy.PassesSellPriceThreshold(130, 100, 1.30000007f));
+            Assert.False(TradeCandidatePolicy.PassesSellPriceThreshold(130, 100.1f, 1.30f));
+        }
+
+        [Fact]
         public void CanTradeByMode_RejectsNonCommodities()
         {
             var item = new ItemObject("sword");

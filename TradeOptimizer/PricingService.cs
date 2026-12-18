@@ -15,6 +15,9 @@ namespace TradeOptimizer
 
         public static bool HasTier2Perks() => MarketPriceQueries.HasTier2Perks(TradingEngine.WriteLog);
 
+        internal static bool UsesCostBasis(CostBasisMode mode, bool hasTier1) =>
+            mode == CostBasisMode.Always || (mode == CostBasisMode.PerkBased && hasTier1);
+
         public static float GetReferencePrice(
             InventoryLogic? logic,
             EquipmentElement eqElement,
@@ -25,21 +28,7 @@ namespace TradeOptimizer
             var settings = Settings.Instance;
             if (settings == null) return eqElement.Item.Value;
 
-            bool useCostBasis = false;
-            if (isSelling)
-            {
-                var costBasisMode = settings.CostBasis;
-                if (costBasisMode == CostBasisMode.Always)
-                {
-                    useCostBasis = true;
-                }
-                else if (costBasisMode == CostBasisMode.PerkBased)
-                {
-                    useCostBasis = HasTier1Perks();
-                }
-            }
-
-            if (useCostBasis)
+            if (isSelling && UsesCostBasis(settings.CostBasis, settings.CostBasis == CostBasisMode.PerkBased && HasTier1Perks()))
             {
                 if (rosterElement.HasValue)
                 {

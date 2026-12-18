@@ -105,14 +105,33 @@ namespace TradeOptimizer
             return mode != TradingMode.BuyOnly;
         }
 
-        public static bool PassesBuyPriceThreshold(int currentPrice, float averagePrice, float buyPriceThresholdFactor)
+        // ItemMenuVM tests the unrounded deviation first. A green tooltip can
+        // display 20% after rounding, while an exact -20% has no percentage.
+        internal static int? DisplayedPercent(int local, float others, int count, bool selling)
         {
+            if (local <= 0 || count <= 0) return null;
+            float average = (others + local) / count;
+            float deviation = (local - average) / average;
+            if (selling) return deviation > 0.30f ? (int)System.Math.Round(deviation * 100f) : 0;
+            return deviation < -0.2f ? (int)System.Math.Round(-deviation * 100f) : 0;
+        }
+
+        public static bool PassesBuyPriceThreshold(int currentPrice, float averagePrice, float buyPriceThresholdFactor,
+            int? displayedDiscount = null)
+        {
+            if (displayedDiscount.HasValue && (displayedDiscount.Value > 0 || buyPriceThresholdFactor <= 0.80f))
+                return displayedDiscount.Value >= 100 - (int)System.Math.Round(buyPriceThresholdFactor * 100f);
             return averagePrice > 0f && currentPrice <= averagePrice * buyPriceThresholdFactor;
         }
 
-        internal static bool PassesSellPriceThreshold(int currentPrice, float referencePrice, float sellPriceThresholdFactor)
+        internal static bool PassesSellPriceThreshold(int currentPrice, float referencePrice, float sellPriceThresholdFactor,
+            int? displayedPremium = null)
         {
-            return referencePrice > 0f && currentPrice >= referencePrice * sellPriceThresholdFactor;
+            if (currentPrice <= 0 || referencePrice <= 0f) return false;
+            if (displayedPremium.HasValue && (displayedPremium.Value > 0 || sellPriceThresholdFactor >= 1.30f))
+                return displayedPremium.Value >= (int)System.Math.Round(sellPriceThresholdFactor * 100f) - 100;
+            // MCM can serialize 1.30 as 1.30000007. Keep exact threshold sales inclusive.
+            return currentPrice >= (decimal)referencePrice * (decimal)sellPriceThresholdFactor;
         }
 
         internal static bool PrioritizeProfitableSale(TradingStance stance, int? purchased, int sold, float cost, int quote)

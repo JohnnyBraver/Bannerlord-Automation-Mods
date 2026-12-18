@@ -61,6 +61,9 @@ namespace TradeOptimizer
             RunBuyPhase = runBuyPhase;
             TradeContext = tradeContext ?? throw new ArgumentNullException(nameof(tradeContext));
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            if (settings.PricingReference == PricingReferenceMode.PerkBased &&
+                !tradeContext.IsMobileTrade && tradeContext.Settlement.IsTown)
+                TownPrices = new TownPriceSignals(tradeContext);
             ExcludedItemKeys = new HashSet<string>(excludedItemKeys ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
             ApplyTransfers = applyTransfers;
             Automatic = automatic;
@@ -73,6 +76,7 @@ namespace TradeOptimizer
         public bool RunBuyPhase { get; }
         public TradeContext TradeContext { get; }
         public Settings Settings { get; }
+        public TownPriceSignals? TownPrices { get; }
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
         public bool Automatic { get; }
@@ -90,7 +94,7 @@ namespace TradeOptimizer
             string identityKey,
             int initialCount,
             float buyReferencePrice,
-            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f)
+            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f, int costBasisUnits = 0)
         {
             ItemVm = itemVm;
             RosterElement = rosterElement;
@@ -102,6 +106,7 @@ namespace TradeOptimizer
             SellReferencePrice = sellReferencePrice;
             Purchased = purchased;
             PurchasePrice = purchasePrice;
+            CostBasisUnits = costBasisUnits;
         }
 
         public SPItemVM ItemVm { get; }
@@ -114,6 +119,8 @@ namespace TradeOptimizer
         public float Weight => Item.Weight;
         public float BuyReferencePrice { get; }
         public float SellReferencePrice { get; }
+        public int CostBasisUnits { get; }
+        public bool UsesCostAt(int sold) => sold < CostBasisUnits;
         public int? Purchased { get; }
         public float PurchasePrice { get; }
         public bool Mixed => Purchased > 0 && Purchased < InitialCount;
@@ -145,6 +152,8 @@ namespace TradeOptimizer
             // but GetProjectedProfit ignores quantity until the exchange commits.
             // Only a successful history lookup can distinguish zero from unknown.
             bool canInspect = PricingService.HasTier1Perks();
+            var mode = Settings.Instance?.CostBasis ?? CostBasisMode.PerkBased;
+            bool useCost = PricingService.UsesCostBasis(mode, canInspect);
             if (vm.RightItemListVM != null)
             {
                 foreach (var item in vm.RightItemListVM)
@@ -159,19 +168,17 @@ namespace TradeOptimizer
                     string key = TradingEngine.GetTradeIdentityKey(equipmentElement);
                     int? purchased = null;
                     float purchasePrice = 0;
-                    if (canInspect && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
+                    int costUnits = 0;
+                    if ((canInspect || useCost) && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
                         item.ItemRosterElement, out int count, out purchasePrice, TradingEngine.WriteLog))
                     {
-                        purchased = Math.Min(item.ItemCount, count);
-                        if (count != item.ItemCount)
+                        int tracked = Math.Min(item.ItemCount, count);
+                        if (useCost && purchasePrice > 0) costUnits = tracked;
+                        // Always can price tracked units without unlocking Tier 1 loot handling.
+                        if (canInspect) purchased = tracked;
+                        if (canInspect && count != item.ItemCount)
                             TradingEngine.WriteLog($"[Inventory] {itemObj.Name}: owned={item.ItemCount}, ledger={count}, untracked={Math.Max(0, item.ItemCount - count)}, average={purchasePrice:F2}d");
                     }
-                    float sellReference = PricingService.GetReferencePrice(
-                        logic,
-                        equipmentElement,
-                        item.ItemRosterElement,
-                        0f,
-                        isSelling: true);
                     float buyReference = PricingService.GetReferencePrice(
                         logic,
                         equipmentElement,
@@ -188,7 +195,7 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        sellReference, purchased, purchasePrice));
+                        costUnits > 0 ? purchasePrice : buyReference, purchased, canInspect ? purchasePrice : 0f, costUnits));
                 }
             }
 

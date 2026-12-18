@@ -129,6 +129,12 @@ namespace TradeOptimizer
                     bool shouldSell = false;
 
                     bool forceLootSale = isLoot && settings.LootHandling == LootHandlingMode.Liquidate;
+                    // RecordSales consumes tracked units first, even in an unsplit draft.
+                    bool useCost = stack.UsesCostAt(sold);
+                    baseReferencePrice = useCost ? stack.SellReferencePrice : stack.BuyReferencePrice;
+                    int? premium = useCost || forceLootSale ? null : request.TownPrices?.GetPremium(stack);
+                    if (premium.HasValue && (sold == 0 || sold == stack.CostBasisUnits))
+                        TradingEngine.WriteLog($"[Tooltip Sell] {stack.Name}: premium={premium}%, quote={currentPrice}d, already sold={sold}");
                     if (forceLootSale)
                     {
                         shouldSell = currentPrice > 0;
@@ -158,7 +164,7 @@ namespace TradeOptimizer
                         bool surplusSale = surplusFood && stack.InitialCount - sold > settings.FoodStockLimit
                             && TradeCandidatePolicy.PassesSellPriceThreshold(currentPrice, marketReference, settings.FoodSurplusThreshold);
                         shouldSell = surplusSale || TradeCandidatePolicy.PassesSellPriceThreshold(
-                            currentPrice, baseReferencePrice, settings.SellPriceThresholdFactor);
+                            currentPrice, baseReferencePrice, settings.SellPriceThresholdFactor, premium);
                         if (split && currentPrice < stack.PurchasePrice) shouldSell = false;
                     }
 
@@ -168,6 +174,7 @@ namespace TradeOptimizer
                         {
                             stopReason = TradeBlockReason.PriceThreshold;
                             stopDetails = $"price={currentPrice}, reference={baseReferencePrice:F1}, threshold={settings.SellPriceThresholdFactor:P1}";
+                            if (premium.HasValue) stopDetails += $", tooltip premium={premium}%";
                         }
 
                         TradingEngine.WriteLog($"[Trace-Sell] {stack.Name}: SKIPPED | {TradeBlockReasonFormatter.Format(stopReason, stopDetails)}");
@@ -185,7 +192,8 @@ namespace TradeOptimizer
                     if (!isLoot || settings.LootHandling != LootHandlingMode.Liquidate)
                     {
                         int buyPrice = GetBuyPrice(logic, stack);
-                        bool isBuyCandidate = avgPriceForBuy > 0f && buyPrice <= avgPriceForBuy * settings.BuyPriceThresholdFactor;
+                        bool isBuyCandidate = avgPriceForBuy > 0f && TradeCandidatePolicy.PassesBuyPriceThreshold(
+                            buyPrice, avgPriceForBuy, settings.BuyPriceThresholdFactor, request.TownPrices?.GetDiscount(stack));
                         // Aggressive only breaks a tie after ordinary sale checks pass.
                         // Recheck each unit because the price and tracked remainder change.
                         if (isBuyCandidate && !TradeCandidatePolicy.PrioritizeProfitableSale(
@@ -401,7 +409,7 @@ namespace TradeOptimizer
                 return;
             }
 
-            float startRatio = baseReferencePrice > 0 ? startPrice / baseReferencePrice : 1f;
+            float startRatio = stack.SellReferencePrice > 0 ? startPrice / stack.SellReferencePrice : 1f;
             float endRatio = baseReferencePrice > 0 ? currentPrice / baseReferencePrice : 1f;
             if (sold > 0)
             {
@@ -513,6 +521,7 @@ namespace TradeOptimizer
                         CurrentPrice = currentPrice,
                         AveragePrice = avgPrice,
                         BuyPriceThresholdFactor = settings.BuyPriceThresholdFactor,
+                        DisplayedDiscount = categoryAllowed ? request.TownPrices?.GetDiscount(stack) : null,
                         MaxStackSizeToBuy = settings.MaxStackSizeToBuy,
                         MaxStackValueToBuy = settings.MaxStackValueToBuy,
                         SoldInSameStop = localExcludedItems.Contains(stack.IdentityKey)
@@ -561,6 +570,9 @@ namespace TradeOptimizer
                 }
 
                 int buyPrice = GetBuyPrice(logic, bestItem);
+                if (state.GetBoughtCount(bestItem.IdentityKey) == 0 &&
+                    request.TownPrices?.GetDiscount(bestItem) is int discount && discount > 0)
+                    TradingEngine.WriteLog($"[Tooltip Buy] {bestItem.Name}: {discount}% cheaper, quote={buyPrice}d, threshold={settings.BuyPriceThresholdFactor:P0}");
                 if (bestDecision.RequiresSwap && bestSwapCandidate != null)
                 {
                     ExecuteSwapSell(request, snapshot, state, plan, logic, localExcludedItems, bestItem, bestSwapCandidate, bestProfitDensity);

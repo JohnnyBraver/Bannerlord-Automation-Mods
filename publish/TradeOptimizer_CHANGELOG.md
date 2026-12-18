@@ -6,6 +6,8 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Changed
 
+- **Sell Price Threshold** now follows the visible premium for ordinary Perk-Based town sales. At 1.30, a displayed premium of 30% qualifies. With Tier 1 and Perk-Based cost, purchased units require an actual offer 30% above average cost. Remaining untracked units use market pricing.
+- **Buy Price Threshold** uses the visible town discount in Perk-Based mode. At 0.80, green prices pass the ordinary price check. The planner updates the discount after each transfer and still checks estimated profit, cargo, category rules and spending limits.
 - **Village and caravan trading** in Perk-Based starts with profitable tracked sales at Tier 1. Market purchases require a live Tier 2 merchant comparison. Use Auto on a caravan trade screen. Prices from earlier settlement visits are never carried into caravan trades.
 - **Merchant gold** can now trigger a swap in Balanced and Aggressive. The optimizer can buy goods to help the trader pay for a qualifying sale. Swap Opportunity Cost limits overpayment against the sale premium. Set it to 0 to disable swaps.
 - **MCM** separates item categories, pricing, cargo, loot, surplus food and purchase limits. Price Crush Budget rounds to the nearest 100d. Surplus Food Stock Limit rounds to the nearest 10 units per food type and caps at 200. Existing values follow the same rules.

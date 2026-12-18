@@ -33,6 +33,7 @@ namespace TradeOptimizer
         public int CurrentPrice { get; set; }
         public float AveragePrice { get; set; }
         public float BuyPriceThresholdFactor { get; set; }
+        public int? DisplayedDiscount { get; set; }
         public int MaxStackSizeToBuy { get; set; }
         public int MaxStackValueToBuy { get; set; }
         public bool SoldInSameStop { get; set; }
@@ -145,8 +146,15 @@ namespace TradeOptimizer
                     $"fullness={input.CargoFullness:P0}, price={input.CurrentPrice} > limit={input.GoodBuyLimit:F1}");
             }
 
-            if (!TradeCandidatePolicy.PassesBuyPriceThreshold(input.CurrentPrice, input.AveragePrice, input.BuyPriceThresholdFactor))
+            if (!TradeCandidatePolicy.PassesBuyPriceThreshold(input.CurrentPrice, input.AveragePrice,
+                input.BuyPriceThresholdFactor, input.DisplayedDiscount))
             {
+                if (input.DisplayedDiscount.HasValue)
+                {
+                    string discount = input.DisplayedDiscount > 0 ? $"{input.DisplayedDiscount}% cheaper" : "no green discount";
+                    return TradeBuyCandidateDecision.Block(TradeBlockReason.PriceThreshold,
+                        $"price={input.CurrentPrice}, tooltip={discount}, threshold={input.BuyPriceThresholdFactor:P0}");
+                }
                 float ratio = input.AveragePrice > 0f ? (float)input.CurrentPrice / input.AveragePrice : 0f;
                 return TradeBuyCandidateDecision.Block(
                     TradeBlockReason.PriceThreshold,
