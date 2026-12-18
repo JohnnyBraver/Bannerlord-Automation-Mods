@@ -120,7 +120,7 @@ namespace TradeOptimizer.Tests
             string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
 
             Assert.Contains("isLoot && settings.LootHandling == LootHandlingMode.Liquidate", source);
-            Assert.Contains("settings.LootHandling == LootHandlingMode.PreserveXp && stack.Mixed", source);
+            Assert.Contains("settings.PreserveXp && stack.Mixed", source);
             Assert.Contains("Math.Min(maxSellable, stack.Purchased.GetValueOrDefault())", source);
         }
 

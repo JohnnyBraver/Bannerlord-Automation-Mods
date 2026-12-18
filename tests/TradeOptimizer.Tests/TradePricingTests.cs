@@ -44,6 +44,18 @@ namespace TradeOptimizer.Tests
         }
 
         [Fact]
+        public void UntrackedConversionUsesTownDiscountWhileTrackedCrushStillRequiresGoodBuy()
+        {
+            Assert.Equal(16f, RoundTripQuote.BuyLimit(false, 16, 17.63f, .8f, .5f, 23));
+            Assert.Equal(0f, RoundTripQuote.BuyLimit(false, 16, 17.63f, .8f, .5f, 0));
+            Assert.Equal(0f, RoundTripQuote.BuyLimit(false, 16, 16, .8f, .5f, 23));
+            Assert.True(RoundTripQuote.BuyLimit(true, 16, 17.63f, .8f, .5f, 23) < 16);
+            var totals = new RoundTripTotals();
+            Assert.True(totals.TryAdd(13, 16, null, 100, 3, 100, 16));
+            Assert.False(totals.TryAdd(12, 15, null, 100, 3, 100, 16));
+        }
+
+        [Fact]
         public void TrackedSalesStopAtCostEvenIfTheSpreadExceedsTheProfit()
         {
             var totals = new RoundTripTotals();

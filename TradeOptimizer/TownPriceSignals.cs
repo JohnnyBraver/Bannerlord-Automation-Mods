@@ -13,20 +13,22 @@ namespace TradeOptimizer
 
         public TownPriceSignals(TradeContext context) => _context = context;
 
-        public int? GetDiscount(TradeMarketStack stack) => Get(stack, selling: false);
-        public int? GetPremium(TradeMarketStack stack) => Get(stack, selling: true);
+        public int? GetDiscount(TradeMarketStack stack) => Get(stack.EquipmentElement, selling: false);
+        public int? GetPremium(TradeMarketStack stack) => Get(stack.EquipmentElement, selling: true);
 
-        private int? Get(TradeMarketStack stack, bool selling)
+        public int? GetDiscount(EquipmentElement element) => Get(element, selling: false);
+
+        private int? Get(EquipmentElement element, bool selling)
         {
-            var item = stack.Item;
+            var item = element.Item;
             if (item.Type != ItemObject.ItemTypeEnum.Goods && item.Type != ItemObject.ItemTypeEnum.Animal &&
                 item.Type != ItemObject.ItemTypeEnum.Horse) return null;
-            var element = stack.EquipmentElement;
-            if (!_otherTownTotals.TryGetValue(stack.IdentityKey, out float others))
+            string key = TradingEngine.GetTradeIdentityKey(element);
+            if (!_otherTownTotals.TryGetValue(key, out float others))
             {
                 foreach (var town in Town.AllTowns)
                     if (town != _context.Settlement.Town) others += town.GetItemPrice(element);
-                _otherTownTotals[stack.IdentityKey] = others;
+                _otherTownTotals[key] = others;
             }
 
             // TownHelpers.CalculatePriceDeviationRatio includes the local neutral

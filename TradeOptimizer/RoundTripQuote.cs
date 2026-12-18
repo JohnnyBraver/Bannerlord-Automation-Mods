@@ -17,6 +17,15 @@ namespace TradeOptimizer
         public string ProfitNote { get; }
         public int NetCost => Cost - Revenue;
 
+        internal static float BuyLimit(bool tracked, int price, float reference, float buyFactor,
+            float goodBuyFactor, int? discount)
+        {
+            if (price <= 0 || price >= reference) return 0;
+            if (tracked) return reference * Math.Min(goodBuyFactor, buyFactor);
+            // Rebuying retraces cheaper stock levels. Cap it at the opening quote.
+            return TradeCandidatePolicy.PassesBuyPriceThreshold(price, reference, buyFactor, discount) ? price : 0;
+        }
+
         private RoundTripQuote(EquipmentElement element, RoundTripTotals totals, float? basis)
         {
             Element = element;
@@ -24,7 +33,8 @@ namespace TradeOptimizer
             Revenue = totals.Revenue;
             Cost = totals.Cost;
             ProfitNote = basis.HasValue
-                ? $" Tracked sale margin {Revenue - Quantity * basis.Value:F2}d before rebuy." : "";
+                ? $" Tracked sale margin {Revenue - Quantity * basis.Value:F2}d before rebuy."
+                : " Untracked conversion. Trade XP requires a later profitable sale.";
         }
 
         // Price both legs on an isolated market. Reversing a transfer on the

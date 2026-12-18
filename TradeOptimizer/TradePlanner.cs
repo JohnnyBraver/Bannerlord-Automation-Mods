@@ -86,12 +86,13 @@ namespace TradeOptimizer
                 int maxSellable = (sellableEntry?.AvailableQuantity ?? 0) - state.GetSoldCount(stack.IdentityKey);
                 if (maxSellable <= 0)
                 {
+                    if (!request.InitialSales) TradingEngine.WriteLog($"[Reserve] {stack.Name}: owned={stack.InitialCount}, available=0 (locked or reserved)");
                     continue;
                 }
 
                 // RecordSales credits tracked units at the whole transaction's mean
                 // sale price. Commit them separately before cheaper units dilute XP.
-                bool split = settings.LootHandling == LootHandlingMode.PreserveXp && stack.Mixed;
+                bool split = settings.PreserveXp && stack.Mixed;
                 if (request.InitialSales && !split) continue;
                 if (split) maxSellable = Math.Min(maxSellable, stack.Purchased.GetValueOrDefault());
                 bool profitOnly = request.TradeContext.SellPricesAreStatic && stack.BuyReferencePrice <= 0;
@@ -103,7 +104,7 @@ namespace TradeOptimizer
                     if (maxSellable <= 0) continue;
                 }
 
-                bool surplusFood = request.Automatic && settings.SellSurplusFood
+                bool surplusFood = settings.SellSurplusFood
                     && settings.Stance != TradingStance.MaxProfit && stack.Item.IsFood
                     && (stack.Purchased == 0 || split) && stack.InitialCount > settings.FoodStockLimit;
                 // Capture the market benchmark before the first fill, even if
@@ -728,7 +729,7 @@ namespace TradeOptimizer
                 if (request.PriorRebuys.Any(r => r.Element.Equals(ownStack.EquipmentElement))
                     || IsAnimalOrMount(ownStack.Item) || ownStack.Weight <= 0
                     || state.GetBoughtCount(ownStack.IdentityKey) > 0
-                    || (ownStack.Mixed && request.Settings.LootHandling == LootHandlingMode.PreserveXp)
+                    || (ownStack.Mixed && request.Settings.PreserveXp)
                     || (ownStack.Item.IsFood && request.Settings.SellSurplusFood
                         && ownStack.InitialCount - state.GetSoldCount(ownStack.IdentityKey)
                            - state.GetExtraSoldCount(ownStack.IdentityKey) <= request.Settings.FoodStockLimit))
@@ -750,7 +751,7 @@ namespace TradeOptimizer
                 }
 
                 if (ownSellPrice < ownStack.PurchasePrice) continue;
-                if (request.Automatic && request.Settings.SellSurplusFood && ownStack.Item.IsFood
+                if (request.Settings.SellSurplusFood && ownStack.Item.IsFood
                     && ownStack.Purchased == 0 && ownSellPrice < ownStack.SellReferencePrice * request.Settings.FoodSurplusThreshold)
                     continue;
                 float ownAvgPrice = PricingService.GetReferencePrice(logic, ownStack.EquipmentElement, null, 0, true);

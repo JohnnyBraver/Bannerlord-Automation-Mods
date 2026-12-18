@@ -121,13 +121,8 @@ namespace TradeOptimizer
                     return;
                 }
 
-                var lockKeys = InventoryLockHelper.GetCurrentLockKeys();
-                var sellableItems = vm.RightItemListVM?
-                    .Where(item => item?.ItemRosterElement.EquipmentElement.Item != null)
-                    .Select(item => new SellableItem(
-                        item.ItemRosterElement.EquipmentElement,
-                        InventoryLockHelper.IsLocked(item.ItemRosterElement.EquipmentElement, lockKeys) ? 0 : item.ItemCount))
-                    .ToList() ?? new System.Collections.Generic.List<SellableItem>();
+                var sellableItems = SettlementAutomationCore.SubModule.GetDraftSellableItems(
+                    settlement, logic.GetElementsInRoster(InventoryLogic.InventorySide.PlayerInventory));
                 var tradeContext = TradeContextFactory.Create(MobileParty.MainParty, settlement, logic, sellableItems);
 
                 int initialGold = Hero.MainHero?.Gold ?? 0;

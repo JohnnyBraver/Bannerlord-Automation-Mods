@@ -53,7 +53,7 @@ namespace TradeOptimizer
     public enum LootHandlingMode
     {
         Liquidate,
-        PreserveXp,
+        Crush,
         Profit
     }
 
@@ -181,7 +181,7 @@ namespace TradeOptimizer
         private static readonly IReadOnlyList<LootHandlingModeOption> LootHandlingModeOptions = new List<LootHandlingModeOption>
         {
             new LootHandlingModeOption("Liquidate (Untracked Stacks)", LootHandlingMode.Liquidate),
-            new LootHandlingModeOption("Preserve XP (Split Mixed Sales)", LootHandlingMode.PreserveXp),
+            new LootHandlingModeOption("Price Crush (Rebuy Untracked)", LootHandlingMode.Crush),
             new LootHandlingModeOption("Profit (Treat as Normal)", LootHandlingMode.Profit)
         };
 
@@ -360,15 +360,20 @@ namespace TradeOptimizer
 
         public bool EnableMarginSwapping => Stance != TradingStance.MaxProfit && SwapOpportunityCostPercent > 0;
 
-        [SettingPropertyDropdown("Loot Handling Mode", RequireRestart = false,
-            HintText = "Profit uses normal thresholds. With either first Trade perk, Preserve XP sells purchased units of mixed stacks at cost or better when sell rules pass, then checks the remainder on automatic trade. Manual trade stops at the split. Liquidate sells fully untracked stacks at any positive price. Before Tier 1 all modes use Profit.", Order = 0)]
+        [SettingPropertyDropdown("Untracked Goods", RequireRestart = false,
+            HintText = "Profit uses normal thresholds. Price Crush also sells and repurchases fully untracked goods at a qualifying town buy price within budget on automatic entry. Later profitable resale earns XP. Liquidate sells fully untracked goods at any positive price. Before Tier 1 all modes use Profit.", Order = 0)]
         [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
         public Dropdown<LootHandlingModeOption> LootHandlingDropdown { get; set; } =
             new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 1);
 
+        [SettingPropertyBool("Preserve XP", RequireRestart = false,
+            HintText = "With Tier 1, separate purchased units from untracked units in mixed sales to protect their average sale price. Automatic trade reassesses the remainder after confirmation. Manual drafts stop at the split.", Order = 1)]
+        [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
+        public bool PreserveXp { get; set; } = true;
+
         private int _priceCrushBudget;
         [SettingPropertyInteger("Price Crush Budget (denars)", 0, 5000, RequireRestart = false,
-            HintText = "Net cost per town visit in 100d steps. 0 disables. Requires Tier 1 and a Good Buy. Preserve XP can rebuy untracked goods. Aggressive can sell tracked units above cost and rebuy them even below the sell threshold. The spread can exceed the profit. Buy caps apply.", Order = 1)]
+            HintText = "Net cost per town visit in 100d steps. 0 disables. Requires Tier 1. Price Crush uses the normal buy threshold for untracked goods. Aggressive can also sell tracked units above cost and rebuy them at Good Buy prices. The spread can exceed future profit. Buy caps apply.", Order = 2)]
         [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
         public int PriceCrushBudget
         {
@@ -457,7 +462,7 @@ namespace TradeOptimizer
         public CostBasisMode CostBasis => CostBasisDropdown.SelectedValue.Value;
         public TradingStance Stance => TradingStanceDropdown.SelectedValue.Value;
         public LootHandlingMode LootHandling => LootHandlingDropdown.SelectedValue.Value;
-        public bool ShouldSplitTransactions => LootHandling == LootHandlingMode.PreserveXp && PricingService.HasTier1Perks();
+        public bool ShouldSplitTransactions => PreserveXp && PricingService.HasTier1Perks();
 
         public TradingMode FoodTradingMode => FoodTradingModeDropdown.SelectedValue.Value;
         public BuyCapPolicy BuyCapPolicy => BuyCapPolicyDropdown.SelectedValue.Value;

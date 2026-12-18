@@ -152,6 +152,7 @@ namespace TradeOptimizer
             // but GetProjectedProfit ignores quantity until the exchange commits.
             // Only a successful history lookup can distinguish zero from unknown.
             bool canInspect = PricingService.HasTier1Perks();
+            bool caravan = logic?.OtherParty?.MobileParty?.IsCaravan == true;
             var mode = Settings.Instance?.CostBasis ?? CostBasisMode.PerkBased;
             bool useCost = PricingService.UsesCostBasis(mode, canInspect);
             if (vm.RightItemListVM != null)
@@ -187,6 +188,11 @@ namespace TradeOptimizer
                         isSelling: false);
 
                     buyReferencePrices[key] = buyReference;
+                    if (caravan && TradeCandidatePolicy.IsCommodityCandidate(itemObj))
+                    {
+                        TradingEngine.WriteLog($"[Caravan Sell] {itemObj.Name}: row={item.ProfitType}, shown={item.ItemCost}d, quote={logic!.GetItemPrice(equipmentElement, false)}d, cost={purchasePrice:F2}d");
+                        if (item.ProfitType < 0) continue;
+                    }
                     playerStacks.Add(new TradeMarketStack(
                         item,
                         item.ItemRosterElement,
@@ -222,6 +228,11 @@ namespace TradeOptimizer
                         buyReferencePrices[key] = buyReference;
                     }
 
+                    if (caravan && TradeCandidatePolicy.IsCommodityCandidate(itemObj))
+                    {
+                        TradingEngine.WriteLog($"[Caravan Buy] {itemObj.Name}: row={item.ProfitType}, shown={item.ItemCost}d, quote={logic!.GetItemPrice(equipmentElement, true)}d, reference={buyReference:F2}d");
+                        if (item.ProfitType < 0) continue;
+                    }
                     merchantStacks.Add(new TradeMarketStack(
                         item,
                         item.ItemRosterElement,

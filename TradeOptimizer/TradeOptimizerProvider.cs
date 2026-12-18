@@ -213,10 +213,11 @@ namespace TradeOptimizer
             var settings = Settings.Instance;
             if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement ||
                 settings.PriceCrushBudget <= 0 || !context.Settlement.IsTown || !PricingService.HasTier1Perks() ||
-                (settings.LootHandling != LootHandlingMode.PreserveXp && settings.Stance != TradingStance.Aggressive) ||
+                (settings.LootHandling != LootHandlingMode.Crush && settings.Stance != TradingStance.Aggressive) ||
                 Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay ||
                 (context.EnforceCargoLimit && context.NeedsToSellCargo)) yield break;
 
+            var signals = settings.PricingReference == PricingReferenceMode.PerkBased ? new TownPriceSignals(context) : null;
             int budget = Math.Min(settings.PriceCrushBudget, context.AvailableGold);
             var merchant = context.Logic.GetElementsInRoster(InventoryLogic.InventorySide.OtherInventory).ToList();
             var candidates = new List<RoundTripQuote>();
@@ -242,11 +243,12 @@ namespace TradeOptimizer
                     if (settings.Stance != TradingStance.Aggressive || cost <= 0) continue;
                     quantity = Math.Min(quantity, count);
                 }
-                else if (settings.LootHandling != LootHandlingMode.PreserveXp) continue;
+                else if (settings.LootHandling != LootHandlingMode.Crush) continue;
                 float reference = PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
                 int price = context.Logic.GetItemPrice(element, true);
-                float limit = reference * Math.Min(settings.GoodBuyThreshold, settings.BuyPriceThresholdFactor);
-                if (price <= 0 || price > limit || price >= reference) continue;
+                float limit = RoundTripQuote.BuyLimit(tracked, price, reference, settings.BuyPriceThresholdFactor,
+                    settings.GoodBuyThreshold, tracked ? null : signals?.GetDiscount(element));
+                if (limit <= 0 || price > limit) continue;
                 if (settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Count)
                 {
                     if (tracked && settings.BuyCountCapMode == BuyCapMode.PerVisit)
@@ -261,7 +263,7 @@ namespace TradeOptimizer
                     else if ((long)stack.Amount * price > settings.MaxStackValueToBuy) continue;
                 }
                 var quote = RoundTripQuote.Estimate(context, element, quantity, tracked ? cost : null, budget, valueLimit, limit);
-                if (quote == null || (!tracked && quote.NetCost >= reference * quantity - quote.Cost)) continue;
+                if (quote == null) continue;
                 candidates.Add(quote);
             }
 
