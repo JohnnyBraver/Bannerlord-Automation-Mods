@@ -61,9 +61,9 @@ namespace TradeOptimizer
             RunBuyPhase = runBuyPhase;
             TradeContext = tradeContext ?? throw new ArgumentNullException(nameof(tradeContext));
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
-            if (settings.PricingReference == PricingReferenceMode.PerkBased &&
-                !tradeContext.IsMobileTrade && tradeContext.Settlement.IsTown)
+            if (!tradeContext.IsMobileTrade && tradeContext.Settlement.IsTown)
                 TownPrices = new TownPriceSignals(tradeContext);
+            if (settings.VanillaIndicators) Signals = new VanillaSignals(tradeContext, TownPrices);
             ExcludedItemKeys = new HashSet<string>(excludedItemKeys ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
             ApplyTransfers = applyTransfers;
             Automatic = automatic;
@@ -77,6 +77,7 @@ namespace TradeOptimizer
         public TradeContext TradeContext { get; }
         public Settings Settings { get; }
         public TownPriceSignals? TownPrices { get; }
+        public VanillaSignals? Signals { get; }
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
         public bool Automatic { get; }
@@ -153,8 +154,6 @@ namespace TradeOptimizer
             // Only a successful history lookup can distinguish zero from unknown.
             bool canInspect = PricingService.HasTier1Perks();
             bool caravan = logic?.OtherParty?.MobileParty?.IsCaravan == true;
-            var mode = Settings.Instance?.CostBasis ?? CostBasisMode.PerkBased;
-            bool useCost = PricingService.UsesCostBasis(mode, canInspect);
             if (vm.RightItemListVM != null)
             {
                 foreach (var item in vm.RightItemListVM)
@@ -170,14 +169,13 @@ namespace TradeOptimizer
                     int? purchased = null;
                     float purchasePrice = 0;
                     int costUnits = 0;
-                    if ((canInspect || useCost) && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
+                    if (canInspect && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
                         item.ItemRosterElement, out int count, out purchasePrice, TradingEngine.WriteLog))
                     {
                         int tracked = Math.Min(item.ItemCount, count);
-                        if (useCost && purchasePrice > 0) costUnits = tracked;
-                        // Always can price tracked units without unlocking Tier 1 loot handling.
-                        if (canInspect) purchased = tracked;
-                        if (canInspect && count != item.ItemCount)
+                        if (purchasePrice > 0) costUnits = tracked;
+                        purchased = tracked;
+                        if (count != item.ItemCount)
                             TradingEngine.WriteLog($"[Inventory] {itemObj.Name}: owned={item.ItemCount}, ledger={count}, untracked={Math.Max(0, item.ItemCount - count)}, average={purchasePrice:F2}d");
                     }
                     float buyReference = PricingService.GetReferencePrice(
@@ -201,7 +199,7 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        costUnits > 0 ? purchasePrice : buyReference, purchased, canInspect ? purchasePrice : 0f, costUnits));
+                        costUnits > 0 ? purchasePrice : buyReference, purchased, purchasePrice, costUnits));
                 }
             }
 
@@ -273,6 +271,7 @@ namespace TradeOptimizer
         public int CurrentBalance { get; set; }
         public int CurrentMerchantGold { get; set; }
         public float StartWeight { get; }
+        public float CargoFullness => UsableCapacity > 0f ? (StartWeight + NetWeightAdded) / UsableCapacity : 0f;
         public float UsableCapacity { get; }
         public float NetWeightAdded { get; set; }
         public int TotalAnimalsBoughtInSim { get; set; }

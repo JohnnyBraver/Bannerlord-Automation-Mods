@@ -24,9 +24,7 @@ namespace TradeOptimizer
         public float CargoFullness { get; set; }
         public float CargoLimitThreshold { get; set; }
         public float GoodBuyLimit { get; set; }
-        public BuyCapPolicy BuyCapPolicy { get; set; }
-        public BuyCapMode BuyCountCapMode { get; set; }
-        public BuyCapMode BuyValueCapMode { get; set; }
+        public BuyCapMode PurchaseLimitScope { get; set; }
         public int CurrentlyOwned { get; set; }
         public int VisitSpentSoFar { get; set; }
         public int CurrentBalance { get; set; }
@@ -34,6 +32,7 @@ namespace TradeOptimizer
         public float AveragePrice { get; set; }
         public float BuyPriceThresholdFactor { get; set; }
         public int? DisplayedDiscount { get; set; }
+        public int? BuyBand { get; set; }
         public int MaxStackSizeToBuy { get; set; }
         public int MaxStackValueToBuy { get; set; }
         public bool SoldInSameStop { get; set; }
@@ -93,24 +92,22 @@ namespace TradeOptimizer
                 && input.SwapProfitDensity < input.ProfitDensity
                 && input.CurrentBalance + input.SwapSellPrice >= input.CurrentPrice;
 
-            bool countCapEnabled = input.BuyCapPolicy == BuyCapPolicy.Count || input.BuyCapPolicy == BuyCapPolicy.Both;
-            if (countCapEnabled)
+            if (input.MaxStackSizeToBuy > 0)
             {
-                int countBasis = input.BuyCountCapMode == BuyCapMode.PerVisit ? input.BoughtSoFar + input.PriorRebuyCount : input.CurrentlyOwned;
+                int countBasis = input.PurchaseLimitScope == BuyCapMode.PerVisit ? input.BoughtSoFar + input.PriorRebuyCount : input.CurrentlyOwned;
                 if (countBasis >= input.MaxStackSizeToBuy)
                 {
-                    string scope = input.BuyCountCapMode == BuyCapMode.PerVisit ? "visit" : "inventory";
+                    string scope = input.PurchaseLimitScope == BuyCapMode.PerVisit ? "visit" : "inventory";
                     return TradeBuyCandidateDecision.Block(TradeBlockReason.StackCountCap, $"{scope}={countBasis}, max={input.MaxStackSizeToBuy}");
                 }
             }
 
-            bool valueCapEnabled = input.BuyCapPolicy == BuyCapPolicy.Value || input.BuyCapPolicy == BuyCapPolicy.Both;
-            if (valueCapEnabled)
+            if (input.MaxStackValueToBuy > 0)
             {
-                bool valueCapIsPerVisit = input.BuyValueCapMode == BuyCapMode.PerVisit;
-                int projectedValue = valueCapIsPerVisit
-                    ? input.VisitSpentSoFar + input.CurrentPrice
-                    : (input.CurrentlyOwned + 1) * input.CurrentPrice;
+                bool valueCapIsPerVisit = input.PurchaseLimitScope == BuyCapMode.PerVisit;
+                long projectedValue = valueCapIsPerVisit
+                    ? (long)input.VisitSpentSoFar + input.CurrentPrice
+                    : (input.CurrentlyOwned + 1L) * input.CurrentPrice;
                 if (projectedValue > input.MaxStackValueToBuy)
                 {
                     string scope = valueCapIsPerVisit ? "visit" : "inventory";
@@ -139,32 +136,14 @@ namespace TradeOptimizer
                 return cargoBlocked ? TradeBuyCandidateDecision.Block(TradeBlockReason.Overburdened)
                     : TradeBuyCandidateDecision.Accept();
 
-            if (input.Stance == TradingStance.Balanced && input.CargoFullness >= input.CargoLimitThreshold && input.CurrentPrice > input.GoodBuyLimit)
-            {
-                return TradeBuyCandidateDecision.Block(
-                    TradeBlockReason.CargoNearLimit,
-                    $"fullness={input.CargoFullness:P0}, price={input.CurrentPrice} > limit={input.GoodBuyLimit:F1}");
-            }
-
-            if (!TradeCandidatePolicy.PassesBuyPriceThreshold(input.CurrentPrice, input.AveragePrice,
-                input.BuyPriceThresholdFactor, input.DisplayedDiscount))
-            {
-                if (input.DisplayedDiscount.HasValue)
-                {
-                    string discount = input.DisplayedDiscount > 0 ? $"{input.DisplayedDiscount}% cheaper" : "no green discount";
-                    return TradeBuyCandidateDecision.Block(TradeBlockReason.PriceThreshold,
-                        $"price={input.CurrentPrice}, tooltip={discount}, threshold={input.BuyPriceThresholdFactor:P0}");
-                }
-                float ratio = input.AveragePrice > 0f ? (float)input.CurrentPrice / input.AveragePrice : 0f;
-                return TradeBuyCandidateDecision.Block(
-                    TradeBlockReason.PriceThreshold,
-                    $"price={input.CurrentPrice}, limit={input.AveragePrice * input.BuyPriceThresholdFactor:F1}, ratio={ratio:P1}, threshold={input.BuyPriceThresholdFactor:P1}");
-            }
-
-            if (input.AveragePrice - input.CurrentPrice <= 0f)
-            {
-                return TradeBuyCandidateDecision.Block(TradeBlockReason.NoProfitExpected);
-            }
+            var reason = TradeCandidatePolicy.BuyPrice(input.CurrentPrice, input.AveragePrice, input.Stance,
+                input.CargoFullness >= input.CargoLimitThreshold, input.BuyPriceThresholdFactor,
+                input.GoodBuyLimit, input.BuyBand, input.DisplayedDiscount);
+            if (reason != TradeBlockReason.None)
+                return TradeBuyCandidateDecision.Block(reason,
+                    $"price={input.CurrentPrice}, reference={input.AveragePrice:F2}, fullness={input.CargoFullness:P0}, " +
+                    (input.BuyBand.HasValue ? $"signal={input.BuyBand}, stance={input.Stance}" :
+                    $"discount={input.DisplayedDiscount}%, threshold={input.BuyPriceThresholdFactor:P0}, good limit={input.GoodBuyLimit:F1}"));
 
             if (cargoBlocked)
             {

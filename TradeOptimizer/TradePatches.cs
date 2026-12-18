@@ -89,7 +89,7 @@ namespace TradeOptimizer
                 }
                 bool tier1 = PricingService.HasTier1Perks();
                 bool tier2 = PricingService.HasTier2Perks();
-                TradingEngine.WriteLog($"{tag} trader={logic.OtherParty?.Name}, caravan={caravan}, Tier1={tier1}, Tier2={tier2}, pricing={settings.PricingReference}, stance={settings.Stance}, simulation={settings.SimulationMode}, pendingDebt={logic.TransactionDebt}d");
+                TradingEngine.WriteLog($"{tag} trader={logic.OtherParty?.Name}, caravan={caravan}, Tier1={tier1}, Tier2={tier2}, access={settings.InformationAccessDropdown.SelectedValue}, stance={settings.Stance}, simulation={settings.SimulationMode}, pendingDebt={logic.TransactionDebt}d");
                 if (caravan)
                 {
                     _handledCaravan = new WeakReference<InventoryLogic>(logic);
@@ -105,8 +105,7 @@ namespace TradeOptimizer
                         Skip(block);
                         return;
                     }
-                    if (settings.PricingReference == PricingReferenceMode.PerkBased)
-                        TradingEngine.WriteLog($"[Caravan] Tier 1 cost available={tier1 && settings.CostBasis != CostBasisMode.Never}, live Tier 2 comparison={tier2 && comparisons > 0}");
+                    TradingEngine.WriteLog($"[Caravan] Tier 1 cost available={tier1}, live Tier 2 comparison={tier2 && comparisons > 0}");
                 }
 
                 float elapsedDays = Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow;
@@ -115,9 +114,9 @@ namespace TradeOptimizer
                     Skip($"Economy settling period (day {elapsedDays:F1}/{settings.InitialSettlementDaysDelay}).");
                     return;
                 }
-                if (!TradeCandidatePolicy.AllowsMarket(settlement?.IsVillage == true, caravan, tier1, tier2, settings.PricingReference))
+                if (!TradeCandidatePolicy.AllowsMarket(settlement?.IsVillage == true, caravan, tier1, tier2))
                 {
-                    Skip("Village and caravan trades require a Trade pricing perk in Perk-Based mode.");
+                    Skip("Village and caravan trades require a Trade pricing perk with Vanilla Progression.");
                     return;
                 }
 
@@ -168,9 +167,6 @@ namespace TradeOptimizer
             bool hasTier1 = PricingService.HasTier1Perks();
             bool hasTier2 = PricingService.HasTier2Perks();
 
-            var settings = Settings.Instance;
-            bool alwaysGlobal = settings?.PricingReference == PricingReferenceMode.AlwaysGlobal;
-            bool exactMode = alwaysGlobal;
             bool estimateMode = hasTier1 || hasTier2;
 
             // ─── Sales Report ───────────────────────────────────────────────────
@@ -184,11 +180,9 @@ namespace TradeOptimizer
 
                 string saleNetText = $"+{totalSaleGold}d";
                 string saleHeader;
-                if (totalPremium > 0 && (exactMode || estimateMode))
+                if (totalPremium > 0 && estimateMode)
                 {
-                    string premStr = exactMode
-                        ? $"+{(int)Math.Round(pctPremium)}% (+{(int)Math.Round(totalPremium)}d)"
-                        : $"~{(int)Math.Round(pctPremium)}% premium";
+                    string premStr = $"~{(int)Math.Round(pctPremium)}% premium";
                     saleHeader = $"{simPrefix}Trade Optimizer @ {traderName} — Sales: {saleNetText} | Premium: {premStr}";
                 }
                 else
@@ -217,11 +211,9 @@ namespace TradeOptimizer
 
                 string buyNetText = $"-{totalBuyGold}d";
                 string buyHeader;
-                if (totalDiscount > 0 && (exactMode || estimateMode))
+                if (totalDiscount > 0 && estimateMode)
                 {
-                    string discStr = exactMode
-                        ? $"+{(int)Math.Round(pctDiscount)}% (-{(int)Math.Round(totalDiscount)}d saved)"
-                        : $"~{(int)Math.Round(pctDiscount)}% discount";
+                    string discStr = $"~{(int)Math.Round(pctDiscount)}% discount";
                     buyHeader = $"{simPrefix}Trade Optimizer @ {traderName} — Purchases: {buyNetText} | Discount: {discStr}";
                 }
                 else

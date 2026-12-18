@@ -19,14 +19,12 @@ namespace TradeOptimizer.Tests
         [Fact]
         public void OptionalStaticMarketsRequirePricingInformation()
         {
-            const PricingReferenceMode mode = PricingReferenceMode.PerkBased;
-            Assert.True(TradeCandidatePolicy.AllowsMarket(false, false, false, false, mode));
-            Assert.False(TradeCandidatePolicy.AllowsMarket(true, false, false, false, mode));
-            Assert.False(TradeCandidatePolicy.AllowsMarket(false, true, false, false, mode));
-            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, true, false, mode));
-            Assert.True(TradeCandidatePolicy.AllowsMarket(false, true, true, false, mode));
-            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, false, true, mode));
-            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, false, false, PricingReferenceMode.AlwaysGlobal));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(false, false, false, false));
+            Assert.False(TradeCandidatePolicy.AllowsMarket(true, false, false, false));
+            Assert.False(TradeCandidatePolicy.AllowsMarket(false, true, false, false));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, true, false));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(false, true, true, false));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, false, true));
             Assert.False(TradeCandidatePolicy.VisibleProfit(0, 120));
             Assert.False(TradeCandidatePolicy.VisibleProfit(100, 105));
             Assert.True(TradeCandidatePolicy.VisibleProfit(100, 106));
@@ -46,10 +44,13 @@ namespace TradeOptimizer.Tests
         [Fact]
         public void UntrackedConversionUsesTownDiscountWhileTrackedCrushStillRequiresGoodBuy()
         {
-            Assert.Equal(16f, RoundTripQuote.BuyLimit(false, 16, 17.63f, .8f, .5f, 23));
-            Assert.Equal(0f, RoundTripQuote.BuyLimit(false, 16, 17.63f, .8f, .5f, 0));
-            Assert.Equal(0f, RoundTripQuote.BuyLimit(false, 16, 16, .8f, .5f, 23));
-            Assert.True(RoundTripQuote.BuyLimit(true, 16, 17.63f, .8f, .5f, 23) < 16);
+            TradeBlockReason Check(int discount, bool tracked = false, float reference = 17.63f) =>
+                TradeCandidatePolicy.BuyPrice(16, reference, TradingStance.Aggressive, false, .8f,
+                    reference * .5f, null, discount, tracked);
+            Assert.Equal(TradeBlockReason.None, Check(23));
+            Assert.Equal(TradeBlockReason.PriceThreshold, Check(0));
+            Assert.Equal(TradeBlockReason.NoProfitExpected, Check(23, reference: 16));
+            Assert.NotEqual(TradeBlockReason.None, Check(23, tracked: true));
             var totals = new RoundTripTotals();
             Assert.True(totals.TryAdd(13, 16, null, 100, 3, 100, 16));
             Assert.False(totals.TryAdd(12, 15, null, 100, 3, 100, 16));

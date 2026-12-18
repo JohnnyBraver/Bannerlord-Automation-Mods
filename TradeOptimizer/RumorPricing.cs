@@ -34,7 +34,7 @@ namespace TradeOptimizer
             var settings = Settings.Instance;
             var campaign = Campaign.Current;
             if (settings == null || settings.RumorWeightPercent <= 0 ||
-                settings.PricingReference != PricingReferenceMode.PerkBased || PricingService.HasTier2Perks() ||
+                PricingService.HasTier2Perks() ||
                 campaign?.GameMode != CampaignGameMode.Campaign || logic?.MarketData == null ||
                 logic.OtherParty?.MobileParty?.IsCaravan == true || logic.CurrentSettlementComponent is Village ||
                 MobileParty.MainParty == null) return estimates;

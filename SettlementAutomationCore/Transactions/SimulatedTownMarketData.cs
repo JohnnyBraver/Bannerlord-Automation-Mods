@@ -41,6 +41,14 @@ namespace SettlementAutomationCore.Transactions
             _stockChanges[category] = GetCategoryData(category).Add(new ItemData(0, 0, count, count * item.Value));
         }
 
+        // Match TownMarketData.GetPriceFactor after draft transfers.
+        public float GetPriceFactor(ItemCategory category)
+        {
+            var data = GetCategoryData(category);
+            return Campaign.Current.Models.TradeItemPriceFactorModel.GetBasePriceFactor(
+                category, data.InStoreValue, data.Supply, data.Demand, false, 0);
+        }
+
         public int GetPrice(ItemObject item, MobileParty tradingParty, bool isSelling, PartyBase merchantParty) =>
             GetPrice(new EquipmentElement(item), tradingParty, isSelling, merchantParty);
 

@@ -10,6 +10,43 @@ namespace TradeOptimizer.Tests
     public class TradeCandidatePolicyTests
     {
         [Fact]
+        public void VanillaIsDefaultAndCustomValuesSurviveStanceChanges()
+        {
+            var settings = new Settings();
+            Assert.True(settings.VanillaIndicators);
+            settings.SellPriceThresholdFactor = 1.15f;
+            settings.TradingStanceDropdown.SelectedIndex = 2;
+            settings.PricingPolicyDropdown.SelectedIndex = 1;
+            Assert.False(settings.VanillaIndicators);
+            Assert.Equal(1.15f, settings.SellPriceThresholdFactor, 3);
+        }
+
+        [Fact]
+        public void VanillaSalesUseRoundedCostAndStrictColorBoundaries()
+        {
+            Assert.False(VanillaSignals.AcceptSale(TradingStance.Balanced, 100, 125));
+            Assert.True(VanillaSignals.AcceptSale(TradingStance.Balanced, 100, 126));
+            Assert.True(VanillaSignals.AcceptSale(TradingStance.MaxProfit, 10.18f, 13));
+            Assert.True(VanillaSignals.AcceptSale(TradingStance.Balanced, 7.01f, 9));
+            Assert.False(VanillaSignals.AcceptSale(TradingStance.Balanced, 7.01f, 8));
+            Assert.True(VanillaSignals.AcceptSale(TradingStance.Aggressive, 7.01f, 8));
+            Assert.False(VanillaSignals.AcceptSale(TradingStance.Aggressive, 95, 100));
+            Assert.False(VanillaSignals.AcceptSale(TradingStance.Aggressive, 0, 100));
+        }
+
+        [Theory]
+        [InlineData(TradingStance.Balanced, false, true)]
+        [InlineData(TradingStance.Balanced, true, false)]
+        [InlineData(TradingStance.Aggressive, true, true)]
+        [InlineData(TradingStance.MaxProfit, false, false)]
+        public void VanillaBuysRequireGreenOrStrongGreen(TradingStance stance, bool nearLimit, bool green)
+        {
+            Assert.False(VanillaSignals.AcceptBuy(0, stance, nearLimit));
+            Assert.Equal(green, VanillaSignals.AcceptBuy(1, stance, nearLimit));
+            Assert.True(VanillaSignals.AcceptBuy(2, stance, nearLimit));
+        }
+
+        [Fact]
         public void TownSale_RechecksVisiblePremiumAfterEachTransfer()
         {
             var first = TradeCandidatePolicy.DisplayedPercent(131, 70, 2, selling: true);
@@ -25,10 +62,6 @@ namespace TradeOptimizer.Tests
         [Fact]
         public void PurchasedSale_UsesActualOfferUntilTrackedUnitsRunOut()
         {
-            Assert.False(PricingService.UsesCostBasis(CostBasisMode.PerkBased, false));
-            Assert.True(PricingService.UsesCostBasis(CostBasisMode.PerkBased, true));
-            Assert.False(PricingService.UsesCostBasis(CostBasisMode.Never, true));
-            Assert.True(PricingService.UsesCostBasis(CostBasisMode.Always, false));
             var stack = new TradeMarketStack(null!, default, default, null!, "grain", 50, 150, 100, 10, 100, 10);
             Assert.True(stack.UsesCostAt(9));
             Assert.False(stack.UsesCostAt(10));

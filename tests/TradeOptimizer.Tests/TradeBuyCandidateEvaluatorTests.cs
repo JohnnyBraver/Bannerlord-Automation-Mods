@@ -4,6 +4,29 @@ namespace TradeOptimizer.Tests
 {
     public class TradeBuyCandidateEvaluatorTests
     {
+        [Fact]
+        public void IndicatorPolicyIgnoresCustomSlidersButRetainsProfitGuard()
+        {
+            var input = ViableInput();
+            input.Stance = TradingStance.Balanced;
+            input.CargoFullness = 0.8f;
+            input.CargoLimitThreshold = 0.75f;
+            input.CurrentPrice = 53;
+            input.AveragePrice = 100;
+            input.BuyPriceThresholdFactor = 1.25f;
+            input.GoodBuyLimit = 99;
+            input.BuyBand = 0;
+            Assert.False(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.BuyBand = 1;
+            Assert.False(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.GoodBuyLimit = 10;
+            input.BuyPriceThresholdFactor = 0.5f;
+            input.BuyBand = 2;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.AveragePrice = 53;
+            Assert.Equal(TradeBlockReason.NoProfitExpected, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
         [Theory]
         [InlineData(89, 100.72f, 23)] // Felt
         [InlineData(87, 100.29f, 24)] // Wine
@@ -114,16 +137,32 @@ namespace TradeOptimizer.Tests
         }
 
         [Fact]
-        public void Evaluate_BuyCapPolicyNoneDisablesCountAndValueCaps()
+        public void InventoryLimitsUseExistingStockAndIgnoreVisitSpend()
         {
             var input = ViableInput();
-            input.BuyCapPolicy = BuyCapPolicy.None;
+            input.PurchaseLimitScope = BuyCapMode.Inventory;
+            input.MaxStackValueToBuy = 500;
+            input.VisitSpentSoFar = 900;
+            input.CurrentlyOwned = 9;
+            input.CurrentPrice = 50;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.CurrentlyOwned++;
+            Assert.Equal(TradeBlockReason.StackValueCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.MaxStackValueToBuy = 0;
+            input.MaxStackSizeToBuy = 10;
+            Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
+        [Fact]
+        public void ZeroLimitsDisableCountAndValueCaps()
+        {
+            var input = ViableInput();
             input.InitialMerchantCount = 2_000;
             input.BoughtSoFar = 999;
             input.CurrentlyOwned = 999;
             input.VisitSpentSoFar = 999_000;
-            input.MaxStackSizeToBuy = 1;
-            input.MaxStackValueToBuy = 1;
+            input.MaxStackSizeToBuy = 0;
+            input.MaxStackValueToBuy = 0;
 
             var decision = TradeBuyCandidateEvaluator.Evaluate(input);
 
@@ -131,18 +170,17 @@ namespace TradeOptimizer.Tests
         }
 
         [Theory]
-        [InlineData(BuyCapPolicy.Count, "StackCountCap")]
-        [InlineData(BuyCapPolicy.Value, "StackValueCap")]
-        [InlineData(BuyCapPolicy.Both, "StackCountCap")]
-        public void Evaluate_BuyCapsOnlyBlockPurchases(BuyCapPolicy policy, string expected)
+        [InlineData(10, 0, "StackCountCap")]
+        [InlineData(0, 510, "StackValueCap")]
+        [InlineData(10, 510, "StackCountCap")]
+        public void Evaluate_BuyCapsOnlyBlockPurchases(int units, int value, string expected)
         {
             var input = ViableInput();
-            input.BuyCapPolicy = policy;
             input.BoughtSoFar = 10;
             input.CurrentlyOwned = 10;
             input.VisitSpentSoFar = 500;
-            input.MaxStackSizeToBuy = 10;
-            input.MaxStackValueToBuy = 510;
+            input.MaxStackSizeToBuy = units;
+            input.MaxStackValueToBuy = value;
 
             var decision = TradeBuyCandidateEvaluator.Evaluate(input);
 
@@ -155,8 +193,7 @@ namespace TradeOptimizer.Tests
         public void Evaluate_ValueCapUsesProjectedNextPurchase()
         {
             var input = ViableInput();
-            input.BuyCapPolicy = BuyCapPolicy.Value;
-            input.BuyValueCapMode = BuyCapMode.PerVisit;
+            input.PurchaseLimitScope = BuyCapMode.PerVisit;
             input.VisitSpentSoFar = 480;
             input.CurrentPrice = 40;
             input.MaxStackValueToBuy = 500;
@@ -227,8 +264,7 @@ namespace TradeOptimizer.Tests
             var input = ViableInput();
             input.Stance = TradingStance.Aggressive;
             input.PriorRebuyCount = 2;
-            input.BuyCapPolicy = BuyCapPolicy.Count;
-            input.BuyCountCapMode = BuyCapMode.PerVisit;
+            input.PurchaseLimitScope = BuyCapMode.PerVisit;
             input.MaxStackSizeToBuy = 3;
             Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
             input.BoughtSoFar = 1;
@@ -248,8 +284,8 @@ namespace TradeOptimizer.Tests
             input.CurrentBalance = 100;
             Assert.Equal(TradeBlockReason.BudgetProtection, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
             input.CurrentBalance = 105;
-            input.BuyCapPolicy = BuyCapPolicy.Count;
-            input.MaxStackSizeToBuy = 0;
+            input.MaxStackSizeToBuy = 1;
+            input.BoughtSoFar = 1;
             Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
         }
 
@@ -274,17 +310,15 @@ namespace TradeOptimizer.Tests
                 CargoFullness = 0.25f,
                 CargoLimitThreshold = 0.90f,
                 GoodBuyLimit = 70f,
-                BuyCapPolicy = BuyCapPolicy.None,
-                BuyCountCapMode = BuyCapMode.PerVisit,
-                BuyValueCapMode = BuyCapMode.PerVisit,
+                PurchaseLimitScope = BuyCapMode.PerVisit,
                 CurrentlyOwned = 0,
                 VisitSpentSoFar = 0,
                 CurrentBalance = 1000,
                 CurrentPrice = 40,
                 AveragePrice = 100f,
                 BuyPriceThresholdFactor = 0.80f,
-                MaxStackSizeToBuy = 100,
-                MaxStackValueToBuy = 2000,
+                MaxStackSizeToBuy = 0,
+                MaxStackValueToBuy = 0,
                 SoldInSameStop = false
             };
         }

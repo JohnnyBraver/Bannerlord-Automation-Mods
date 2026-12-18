@@ -11,12 +11,9 @@ namespace TradeOptimizer
     {
         private static readonly MarketReferenceCache MarketReferences = new MarketReferenceCache();
 
-        public static bool HasTier1Perks() => MarketPriceQueries.HasTier1Perks(TradingEngine.WriteLog);
+        public static bool HasTier1Perks() => Settings.Instance?.AllTradeInformation == true || MarketPriceQueries.HasTier1Perks(TradingEngine.WriteLog);
 
-        public static bool HasTier2Perks() => MarketPriceQueries.HasTier2Perks(TradingEngine.WriteLog);
-
-        internal static bool UsesCostBasis(CostBasisMode mode, bool hasTier1) =>
-            mode == CostBasisMode.Always || (mode == CostBasisMode.PerkBased && hasTier1);
+        public static bool HasTier2Perks() => Settings.Instance?.AllTradeInformation == true || MarketPriceQueries.HasTier2Perks(TradingEngine.WriteLog);
 
         public static float GetReferencePrice(
             InventoryLogic? logic,
@@ -28,7 +25,7 @@ namespace TradeOptimizer
             var settings = Settings.Instance;
             if (settings == null) return eqElement.Item.Value;
 
-            if (isSelling && UsesCostBasis(settings.CostBasis, settings.CostBasis == CostBasisMode.PerkBased && HasTier1Perks()))
+            if (isSelling && HasTier1Perks())
             {
                 if (rosterElement.HasValue)
                 {
@@ -44,28 +41,21 @@ namespace TradeOptimizer
                 }
             }
 
-            var refMode = settings.PricingReference;
             // SPItemVM checks the encounter's settlement, not the merchant type.
             // Never synthesize a missing caravan comparison or reuse a cached one.
             if (logic?.OtherParty?.MobileParty?.IsCaravan == true)
             {
-                if (refMode == PricingReferenceMode.AlwaysGlobal)
-                    return MarketPriceQueries.GetTownBuyPriceAverage(eqElement) ?? 0f;
                 var current = Settlement.CurrentSettlement;
                 if (current == null || (!current.IsFortification && !current.IsVillage) || !HasTier2Perks())
                     return 0f;
                 float average = logic.GetAveragePriceFactorItemCategory(eqElement.Item.ItemCategory);
                 return average > 0 ? NeutralPrice(eqElement, average) : 0f;
             }
-            if (refMode == PricingReferenceMode.AlwaysGlobal)
-            {
-                return GetWorldAveragePrice(eqElement);
-            }
             // Tier 2 is independent of Tier 1. Separate cache entries allow a perk
             // acquired mid-day to take effect without revaluing ordinary fills.
             bool merchantPerk = HasTier2Perks();
             if (!merchantPerk && logic?.CurrentSettlementComponent is Village) return 0;
-            return GetMarketReference(logic, eqElement, refMode, merchantPerk,
+            return GetMarketReference(logic, eqElement, PricingReferenceMode.PerkBased, merchantPerk,
                 () => merchantPerk ? MerchantReference(logic, eqElement) : GetLocalCategoryAveragePrice(logic, eqElement));
         }
 

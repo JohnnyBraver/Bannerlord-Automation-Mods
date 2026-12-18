@@ -6,21 +6,14 @@ namespace TradeOptimizer.Tests
 {
     public class TradeOptimizerSafetyTests
     {
-        [Theory]
-        [InlineData(-1, 0, 0)]
-        [InlineData(0, 0, 0)]
-        [InlineData(49, 0, 50)]
-        [InlineData(50, 100, 50)]
-        [InlineData(104, 100, 100)]
-        [InlineData(105, 100, 110)]
-        [InlineData(200, 200, 200)]
-        [InlineData(1000, 1000, 200)]
-        [InlineData(4950, 5000, 200)]
-        [InlineData(int.MaxValue, 5000, 200)]
-        public void TradeSlidersSnapAndBoundSavedValues(int value, int budget, int food)
+        [Fact]
+        public void StockAndValueSlidersSnapAndClamp()
         {
-            Assert.Equal(budget, TradeSettingSteps.PriceCrush(value));
-            Assert.Equal(food, TradeSettingSteps.FoodStock(value));
+            Assert.Equal(200, TradeSettingSteps.FoodStock(int.MaxValue));
+            Assert.Equal(110, TradeSettingSteps.FoodStock(105));
+            Assert.Equal(0, TradeSettingSteps.ValueLimit(0));
+            Assert.Equal(1000, TradeSettingSteps.ValueLimit(750));
+            Assert.Equal(50000, TradeSettingSteps.ValueLimit(int.MaxValue));
         }
 
         [Fact]
@@ -51,24 +44,12 @@ namespace TradeOptimizer.Tests
             string evaluator = ReadSource("TradeOptimizer", "TradeBuyCandidateEvaluator.cs");
 
             Assert.Contains("bool marginSwappingEnabled = settings.EnableMarginSwapping;", source);
-            Assert.Contains("input.Stance == TradingStance.Balanced", evaluator);
+            Assert.False(new Settings { SwapOpportunityCostPercent = 0 }.EnableMarginSwapping);
             Assert.Contains("SwapCandidateSet.Empty", source);
             Assert.Contains("FindWorstOwnedSwapCandidates", source);
             Assert.Contains("TradeBlockReason.Overburdened", evaluator);
         }
 
-
-        [Fact]
-        public void TradingEngine_GatesBuyCapsByPolicyAndMode()
-        {
-            string source = ReadSource("TradeOptimizer", "TradeBuyCandidateEvaluator.cs");
-
-            Assert.Contains("input.BuyCapPolicy == BuyCapPolicy.Count || input.BuyCapPolicy == BuyCapPolicy.Both", source);
-            Assert.Contains("input.BuyCapPolicy == BuyCapPolicy.Value || input.BuyCapPolicy == BuyCapPolicy.Both", source);
-            Assert.Contains("input.BuyCountCapMode == BuyCapMode.PerVisit ? input.BoughtSoFar + input.PriorRebuyCount : input.CurrentlyOwned", source);
-            Assert.Contains("input.VisitSpentSoFar + input.CurrentPrice", source);
-            Assert.Contains("(input.CurrentlyOwned + 1) * input.CurrentPrice", source);
-        }
 
         [Fact]
         public void TradingEngine_DoesNotUseDisplayNameForSameStopExclusion()
@@ -204,13 +185,18 @@ namespace TradeOptimizer.Tests
         }
 
         [Fact]
-        public void TradingEngine_ImplementsCargoLimitThresholdAndGoodSellThreshold()
+        public void SharedPriceChecksUseFullnessAndRespectPolicy()
         {
-            string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
-
-            Assert.Contains("CargoLimitThreshold", source);
-            Assert.Contains("GoodSellThreshold", source);
-            Assert.Contains("TradingStance.MaxProfit", source);
+            Assert.Equal(TradeBlockReason.None, TradeCandidatePolicy.BuyPrice(70, 100, TradingStance.Balanced,
+                false, .8f, 50, null, null));
+            Assert.Equal(TradeBlockReason.CargoNearLimit, TradeCandidatePolicy.BuyPrice(70, 100, TradingStance.Balanced,
+                true, .8f, 50, null, null));
+            var settings = new Settings();
+            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 126, 100, null, strong: true));
+            Assert.False(TradeCandidatePolicy.SellPrice(settings, false, 126, 100, 0));
+            settings.PricingPolicyDropdown.SelectedIndex = 1;
+            Assert.False(TradeCandidatePolicy.SellPrice(settings, true, 126, 100, null, strong: true));
+            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 200, 100, null, strong: true));
         }
 
         private static string FindRepoRoot()

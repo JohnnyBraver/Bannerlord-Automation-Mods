@@ -6,8 +6,8 @@ namespace TradeOptimizer
     internal static class TradeCandidatePolicy
     {
         // Tier 1 values owned goods only. It cannot normalize a village quote.
-        internal static bool AllowsMarket(bool village, bool caravan, bool tier1, bool tier2, PricingReferenceMode pricing) =>
-            (!village && !caravan) || tier1 || tier2 || pricing == PricingReferenceMode.AlwaysGlobal;
+        internal static bool AllowsMarket(bool village, bool caravan, bool tier1, bool tier2) =>
+            (!village && !caravan) || tier1 || tier2;
 
         internal static string? CaravanDraftBlock(bool manual, bool enabled, bool autoDraft, bool hasDraft)
         {
@@ -114,6 +114,37 @@ namespace TradeOptimizer
             float deviation = (local - average) / average;
             if (selling) return deviation > 0.30f ? (int)System.Math.Round(deviation * 100f) : 0;
             return deviation < -0.2f ? (int)System.Math.Round(-deviation * 100f) : 0;
+        }
+
+        // One marginal price check for ordinary buys, sale conflicts and round trips.
+        // A funded merchant swap instead checks the combined margin of both legs.
+        internal static TradeBlockReason BuyPrice(int price, float reference, TradingStance stance,
+            bool nearLimit, float factor, float goodLimit, int? band, int? discount, bool strong = false)
+        {
+            if (price <= 0 || reference <= 0) return TradeBlockReason.PriceThreshold;
+            if (band.HasValue)
+            {
+                if (!VanillaSignals.AcceptBuy(band.Value, strong ? TradingStance.MaxProfit : stance, nearLimit))
+                    return TradeBlockReason.PriceThreshold;
+            }
+            else
+            {
+                if ((strong || (stance == TradingStance.Balanced && nearLimit)) && price > goodLimit)
+                    return TradeBlockReason.CargoNearLimit;
+                if (!PassesBuyPriceThreshold(price, reference, factor, discount))
+                    return TradeBlockReason.PriceThreshold;
+            }
+            return price < reference ? TradeBlockReason.None : TradeBlockReason.NoProfitExpected;
+        }
+
+        internal static bool SellPrice(Settings settings, bool tracked, int price, float reference,
+            int? premium, bool strong = false)
+        {
+            if (!settings.VanillaIndicators)
+                return PassesSellPriceThreshold(price, reference,
+                    strong ? settings.GoodSellThreshold : settings.SellPriceThresholdFactor, strong ? null : premium);
+            if (!tracked) return !strong && price > 0 && premium > 0;
+            return VanillaSignals.AcceptSale(strong ? TradingStance.Balanced : settings.Stance, reference, price);
         }
 
         public static bool PassesBuyPriceThreshold(int currentPrice, float averagePrice, float buyPriceThresholdFactor,

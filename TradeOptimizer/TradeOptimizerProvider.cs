@@ -212,13 +212,18 @@ namespace TradeOptimizer
         {
             var settings = Settings.Instance;
             if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement ||
-                settings.PriceCrushBudget <= 0 || !context.Settlement.IsTown || !PricingService.HasTier1Perks() ||
+                !context.Settlement.IsTown || !PricingService.HasTier1Perks() ||
                 (settings.LootHandling != LootHandlingMode.Crush && settings.Stance != TradingStance.Aggressive) ||
                 Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay ||
                 (context.EnforceCargoLimit && context.NeedsToSellCargo)) yield break;
 
-            var signals = settings.PricingReference == PricingReferenceMode.PerkBased ? new TownPriceSignals(context) : null;
-            int budget = Math.Min(settings.PriceCrushBudget, context.AvailableGold);
+            var signals = new TownPriceSignals(context);
+            var vanilla = settings.VanillaIndicators ? new VanillaSignals(context, signals) : null;
+            // Only the net spread consumes spendable gold. Core also checks both staged legs.
+            int budget = context.AvailableGold;
+            float weight = SettlementAutomationCore.Helpers.InventoryHelper.GetRosterWeight(context.Party.ItemRoster);
+            float capacity = weight + context.CargoCapacityBalance;
+            bool nearLimit = capacity > 0 && weight / capacity >= settings.CargoLimitThreshold;
             var merchant = context.Logic.GetElementsInRoster(InventoryLogic.InventorySide.OtherInventory).ToList();
             var candidates = new List<RoundTripQuote>();
             foreach (var stack in context.Logic.GetElementsInRoster(InventoryLogic.InventorySide.PlayerInventory))
@@ -246,21 +251,23 @@ namespace TradeOptimizer
                 else if (settings.LootHandling != LootHandlingMode.Crush) continue;
                 float reference = PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
                 int price = context.Logic.GetItemPrice(element, true);
-                float limit = RoundTripQuote.BuyLimit(tracked, price, reference, settings.BuyPriceThresholdFactor,
-                    settings.GoodBuyThreshold, tracked ? null : signals?.GetDiscount(element));
-                if (limit <= 0 || price > limit) continue;
-                if (settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Count)
+                if (TradeCandidatePolicy.BuyPrice(price, reference, settings.Stance, nearLimit,
+                    settings.BuyPriceThresholdFactor, reference * settings.GoodBuyThreshold, vanilla?.Buy(element),
+                    vanilla == null ? signals.GetDiscount(element) : null, strong: tracked) != TradeBlockReason.None) continue;
+                // Rebuying retraces cheaper stock levels. Never exceed the opening quote.
+                float limit = price;
+                if (settings.MaximumUnitsPerItem > 0)
                 {
-                    if (tracked && settings.BuyCountCapMode == BuyCapMode.PerVisit)
-                        quantity = Math.Min(quantity, settings.MaxStackSizeToBuy);
-                    if ((settings.BuyCountCapMode == BuyCapMode.PerVisit ? quantity : stack.Amount) > settings.MaxStackSizeToBuy)
+                    if (tracked && settings.PurchaseLimitScope == BuyCapMode.PerVisit)
+                        quantity = Math.Min(quantity, settings.MaximumUnitsPerItem);
+                    if ((settings.PurchaseLimitScope == BuyCapMode.PerVisit ? quantity : stack.Amount) > settings.MaximumUnitsPerItem)
                         continue;
                 }
                 int valueLimit = int.MaxValue;
-                if (settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Value)
+                if (settings.MaximumValuePerItem > 0)
                 {
-                    if (settings.BuyValueCapMode == BuyCapMode.PerVisit) valueLimit = settings.MaxStackValueToBuy;
-                    else if ((long)stack.Amount * price > settings.MaxStackValueToBuy) continue;
+                    if (settings.PurchaseLimitScope == BuyCapMode.PerVisit) valueLimit = settings.MaximumValuePerItem;
+                    else if ((long)stack.Amount * price > settings.MaximumValuePerItem) continue;
                 }
                 var quote = RoundTripQuote.Estimate(context, element, quantity, tracked ? cost : null, budget, valueLimit, limit);
                 if (quote == null) continue;
@@ -341,7 +348,7 @@ namespace TradeOptimizer
                 return new TradeProposal(actions);
 
             if (!TradeCandidatePolicy.AllowsMarket(context.Settlement.IsVillage, false,
-                PricingService.HasTier1Perks(), PricingService.HasTier2Perks(), settings.PricingReference))
+                PricingService.HasTier1Perks(), PricingService.HasTier2Perks()))
             {
                 if (!initial) TradingEngine.WriteLog($"[Trade] {context.Settlement.Name}: village skipped until a Trade pricing perk is unlocked.");
                 return new TradeProposal(actions);
