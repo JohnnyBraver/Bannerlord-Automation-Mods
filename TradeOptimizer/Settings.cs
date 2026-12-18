@@ -170,7 +170,7 @@ namespace TradeOptimizer
         private static readonly IReadOnlyList<LootHandlingModeOption> LootHandlingModeOptions = new List<LootHandlingModeOption>
         {
             new LootHandlingModeOption("Liquidate (Sell All)", LootHandlingMode.Liquidate),
-            new LootHandlingModeOption("XP Farm (Sell & Rebuy)", LootHandlingMode.XPFarm),
+            new LootHandlingModeOption("XP Farm (Activate Loot Cost Basis)", LootHandlingMode.XPFarm),
             new LootHandlingModeOption("Profit (Treat as Normal)", LootHandlingMode.Profit)
         };
 
@@ -248,10 +248,10 @@ namespace TradeOptimizer
             new Dropdown<TradingStanceOption>(TradingStanceOptions, 0);
 
         [SettingPropertyDropdown("Loot Handling Mode", RequireRestart = false,
-            HintText = "Liquidate: sell loot immediately. XP Farm: sell loot to crash price, rebuy in Transaction 2. Profit: evaluate normal.", Order = 4)]
+            HintText = "Liquidate sells unpriced loot immediately. Profit treats unpriced loot like other inventory. XP Farm uses the same sell checks as Profit and may buy matching units to establish a tracked cost, but activation purchases require the first Trade perk (Tier 1). Without Tier 1, XP Farm behaves like Profit and reports when activation is skipped.", Order = 4)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public Dropdown<LootHandlingModeOption> LootHandlingDropdown { get; set; } =
-            new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 2);
+            new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 1);
 
         private float _buyPriceThresholdFactor = 0.80f;
         [SettingPropertyFloatingInteger("Buy Price Threshold", 0.5f, 1.30f, "#0.00", RequireRestart = false,

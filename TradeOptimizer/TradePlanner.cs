@@ -97,7 +97,7 @@ namespace TradeOptimizer
                     currentPrice = useStableSellPrice ? startPrice : GetSellPrice(logic, stack);
                     bool shouldSell = false;
 
-                    bool forceLootSale = isLoot && (settings.LootHandling == LootHandlingMode.Liquidate || settings.LootHandling == LootHandlingMode.XPFarm);
+                    bool forceLootSale = isLoot && settings.LootHandling == LootHandlingMode.Liquidate;
                     if (forceLootSale)
                     {
                         shouldSell = currentPrice > 0;
@@ -113,6 +113,10 @@ namespace TradeOptimizer
                         {
                             stopReason = TradeBlockReason.UnknownReferencePrice;
                             stopDetails = "valuation reference could not be determined";
+                            if (isLoot && settings.LootHandling == LootHandlingMode.XPFarm)
+                            {
+                                plan.RecordXpFarmLootHold(stack.Name, maxSellable, currentPrice, 0);
+                            }
                             plan.RecordBlock(new TradeDecisionTrace(
                                 TradePlanPhase.Sell,
                                 stack.IdentityKey,
@@ -133,6 +137,12 @@ namespace TradeOptimizer
                         {
                             stopReason = TradeBlockReason.PriceThreshold;
                             stopDetails = $"price={currentPrice}, reference={baseReferencePrice:F1}, threshold={settings.SellPriceThresholdFactor:P1}";
+                        }
+
+                        if (isLoot && settings.LootHandling == LootHandlingMode.XPFarm && stopReason == TradeBlockReason.PriceThreshold)
+                        {
+                            int minimumSellPrice = (int)Math.Ceiling(baseReferencePrice * settings.SellPriceThresholdFactor);
+                            plan.RecordXpFarmLootHold(stack.Name, maxSellable - sold, currentPrice, minimumSellPrice);
                         }
 
                         TradingEngine.WriteLog($"[Trace-Sell] {stack.Name}: SKIPPED | {TradeBlockReasonFormatter.Format(stopReason, stopDetails)}");
@@ -162,7 +172,7 @@ namespace TradeOptimizer
                         break;
                     }
 
-                    if (!isLoot || settings.LootHandling == LootHandlingMode.Profit)
+                    if (!isLoot || settings.LootHandling != LootHandlingMode.Liquidate)
                     {
                         int buyPrice = GetBuyPrice(logic, stack);
                         bool isBuyCandidate = avgPriceForBuy > 0f && buyPrice <= avgPriceForBuy * settings.BuyPriceThresholdFactor;
@@ -218,10 +228,7 @@ namespace TradeOptimizer
                     state.NetWeightAdded -= stack.Weight;
                     state.RecordSold(stack.IdentityKey, 1);
 
-                    if (!isLoot || settings.LootHandling != LootHandlingMode.XPFarm)
-                    {
-                        localExcludedItems.Add(stack.IdentityKey);
-                    }
+                    localExcludedItems.Add(stack.IdentityKey);
                 }
 
                 WriteSellResult(settings, stack, isLoot, sold, startPrice, currentPrice, baseReferencePrice, totalGoldGained, stopReason, stopDetails);
@@ -260,13 +267,17 @@ namespace TradeOptimizer
         {
             if (isLoot && settings.LootHandling != LootHandlingMode.Profit)
             {
-                if ((settings.LootHandling == LootHandlingMode.Liquidate || settings.LootHandling == LootHandlingMode.XPFarm) && sold > 0)
+                if (settings.LootHandling == LootHandlingMode.Liquidate && sold > 0)
                 {
                     TradingEngine.WriteLog($"[Sell Result Loot] {stack.Name}: SOLD {sold} units | StartPrice={startPrice}, EndPrice={currentPrice} | Gold={totalGoldGained}d (Loot Handling: {settings.LootHandling})");
                 }
+                else if (settings.LootHandling == LootHandlingMode.XPFarm && sold == 0)
+                {
+                    TradingEngine.WriteLog($"[Sell Result Loot] {stack.Name}: KEPT for XP Farm (price/reference threshold not met)");
+                }
                 else if (settings.LootHandling == LootHandlingMode.XPFarm)
                 {
-                    TradingEngine.WriteLog($"[Sell Result Loot] {stack.Name}: SKIPPED (No positive sell price for XP Farm)");
+                    TradingEngine.WriteLog($"[Sell Result Loot] {stack.Name}: SOLD {sold} units | StartPrice={startPrice}, EndPrice={currentPrice} | Gold={totalGoldGained}d (Sell threshold met before cost-basis activation)");
                 }
                 return;
             }
@@ -321,9 +332,9 @@ namespace TradeOptimizer
                     break;
                 }
 
-                SwapCandidatePair swapCandidates = marginSwappingEnabled
+                SwapCandidateSet swapCandidates = marginSwappingEnabled
                     ? FindWorstOwnedSwapCandidates(request, snapshot, state, logic)
-                    : SwapCandidatePair.Empty;
+                    : SwapCandidateSet.Empty;
 
                 TradeMarketStack? bestItem = null;
                 TradeBuyCandidateDecision? bestDecision = null;
@@ -353,7 +364,10 @@ namespace TradeOptimizer
                     float fullness = state.UsableCapacity > 0f ? currentWeightNow / state.UsableCapacity : 0f;
                     float freeCargo = request.TradeContext.CargoCapacityBalance - state.NetWeightAdded;
 
-                    var selectedSwap = SelectSwapCandidateFor(stack, swapCandidates);
+                    var selectedSwap = SelectSwapCandidateFor(
+                        stack,
+                        swapCandidates,
+                        Math.Max(0f, stack.Weight - freeCargo));
                     var input = new TradeBuyCandidateInput
                     {
                         CategoryAllowed = categoryAllowed,
@@ -367,6 +381,8 @@ namespace TradeOptimizer
                         ItemWeight = stack.Weight,
                         MarginSwappingEnabled = marginSwappingEnabled,
                         SwapCandidateAvailable = selectedSwap != null,
+                        SwapSellPrice = selectedSwap?.SellPrice ?? 0,
+                        SwapFreedCargo = selectedSwap?.Stack.Weight ?? 0f,
                         SwapProfitDensity = selectedSwap?.ProfitDensity ?? float.MaxValue,
                         ProfitDensity = profitDensity,
                         Stance = settings.Stance,
@@ -429,7 +445,7 @@ namespace TradeOptimizer
                 int buyPrice = GetBuyPrice(logic, bestItem);
                 if (bestDecision.RequiresSwap && bestSwapCandidate != null)
                 {
-                    ExecuteSwapSell(request, snapshot, state, plan, logic, bestItem, bestSwapCandidate, bestProfitDensity);
+                    ExecuteSwapSell(request, snapshot, state, plan, logic, localExcludedItems, bestItem, bestSwapCandidate, bestProfitDensity);
                 }
 
                 ExecuteBuy(request, snapshot, state, plan, logic, bestItem, buyPrice, bestProfitDensity, bestDecision.RequiresSwap ? TradePlanPhase.MarginSwap : TradePlanPhase.DirectBuy);
@@ -445,6 +461,7 @@ namespace TradeOptimizer
             TradePlan plan,
             InventoryLogic? logic)
         {
+            bool hasTier1Perks = PricingService.HasTier1Perks();
             foreach (var stack in snapshot.MerchantStacks)
             {
                 if (!TradeCandidatePolicy.CanTradeByMode(
@@ -471,6 +488,12 @@ namespace TradeOptimizer
                 float trackedPrice = PricingService.GetTrackedAveragePrice(firstPlayerStack.RosterElement);
                 if (trackedPrice > 0f)
                 {
+                    continue;
+                }
+
+                if (!hasTier1Perks)
+                {
+                    plan.RecordXpFarmPerkGate(stack.Name);
                     continue;
                 }
 
@@ -553,6 +576,7 @@ namespace TradeOptimizer
             TradeSimulationState state,
             TradePlan plan,
             InventoryLogic? logic,
+            ISet<string> localExcludedItems,
             TradeMarketStack targetBuy,
             SwapCandidate swapCandidate,
             float buyProfitDensity)
@@ -570,6 +594,7 @@ namespace TradeOptimizer
             }
 
             state.RecordExtraSold(swapStack.IdentityKey, 1);
+            localExcludedItems.Add(swapStack.IdentityKey);
             plan.RecordAction(new PlannedTradeAction(
                 PlannedTradeActionKind.Sell,
                 TradePlanPhase.MarginSwap,
@@ -665,14 +690,13 @@ namespace TradeOptimizer
             }
         }
 
-        private static SwapCandidatePair FindWorstOwnedSwapCandidates(
+        private static SwapCandidateSet FindWorstOwnedSwapCandidates(
             TradePlanningRequest request,
             TradeMarketSnapshot snapshot,
             TradeSimulationState state,
             InventoryLogic? logic)
         {
-            SwapCandidate? first = null;
-            SwapCandidate? second = null;
+            var candidates = new List<SwapCandidate>();
 
             foreach (var ownStack in snapshot.PlayerStacks)
             {
@@ -703,35 +727,26 @@ namespace TradeOptimizer
                 }
 
                 float ownAvgPrice = snapshot.GetSellReferencePrice(ownStack.IdentityKey);
-                if (request.Settings.PricingReference == PricingReferenceMode.AlwaysLocal && ownAvgPrice <= 0f)
+                if (ownAvgPrice <= 0f)
                     continue;
                 float ownWeightDivisor = ownStack.Weight > 0.01f ? ownStack.Weight : 0.01f;
                 float ownFutureProfitDensity = (ownAvgPrice - ownSellPrice) / ownWeightDivisor;
-                var candidate = new SwapCandidate(ownStack, ownFutureProfitDensity, ownSellPrice);
-
-                if (first == null || candidate.ProfitDensity < first.ProfitDensity)
-                {
-                    second = first;
-                    first = candidate;
-                }
-                else if (second == null || candidate.ProfitDensity < second.ProfitDensity)
-                {
-                    second = candidate;
-                }
+                candidates.Add(new SwapCandidate(ownStack, ownFutureProfitDensity, ownSellPrice));
             }
 
-            return new SwapCandidatePair(first, second);
+            return new SwapCandidateSet(candidates
+                .OrderBy(candidate => candidate.ProfitDensity)
+                .ToList());
         }
 
-        private static SwapCandidate? SelectSwapCandidateFor(TradeMarketStack buyStack, SwapCandidatePair candidates)
+        private static SwapCandidate? SelectSwapCandidateFor(
+            TradeMarketStack buyStack,
+            SwapCandidateSet candidates,
+            float requiredCargo)
         {
-            var candidate = candidates.First;
-            if (candidate != null && candidate.Stack.Item == buyStack.Item)
-            {
-                candidate = candidates.Second;
-            }
-
-            return candidate;
+            return candidates.Items.FirstOrDefault(candidate =>
+                candidate.Stack.Item != buyStack.Item
+                && candidate.Stack.Weight >= requiredCargo);
         }
 
         private static void WriteBuySkipDiagnostic(
@@ -894,18 +909,16 @@ namespace TradeOptimizer
             public int SellPrice { get; }
         }
 
-        private sealed class SwapCandidatePair
+        private sealed class SwapCandidateSet
         {
-            public static readonly SwapCandidatePair Empty = new SwapCandidatePair(null, null);
+            public static readonly SwapCandidateSet Empty = new SwapCandidateSet(new List<SwapCandidate>());
 
-            public SwapCandidatePair(SwapCandidate? first, SwapCandidate? second)
+            public SwapCandidateSet(IReadOnlyList<SwapCandidate> items)
             {
-                First = first;
-                Second = second;
+                Items = items;
             }
 
-            public SwapCandidate? First { get; }
-            public SwapCandidate? Second { get; }
+            public IReadOnlyList<SwapCandidate> Items { get; }
         }
     }
 }

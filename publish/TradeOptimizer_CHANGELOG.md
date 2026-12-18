@@ -1,5 +1,15 @@
 # Changelog - Trade Optimizer
 
+## [v0.7.1] - 2026-12-18
+
+### Fixed
+
+- **Margin Swap Buy Safeguards:** Swaps now respect the regular buy price, profit, category, cap, and same-stop checks before selling owned cargo. A replacement buy must be affordable from Core's available gold, including the configured reserve, and the selected sale must free enough cargo for it. Unknown reference prices are excluded from swap candidates.
+- **No Immediate Swap Rebuy:** Items sold to free cargo are excluded from repurchase during the same settlement stop.
+- **XP Farm Mode Description and Default:** The MCM now describes the cost-basis activation behavior accurately, labels the mode clearly, and selects it as the default for new settings.
+- **XP Farm Low-Price Loot Protection:** XP Farm now applies the configured sell-price threshold to unpriced loot instead of force-selling it for any positive quote. Player-facing notices summarize loot held below threshold and planned cost-basis activation purchases. Profitable sales can earn Trade XP without perks; Tier 1 gates XP Farm activation purchases and Perk-Based Cost Basis in sell decisions.
+- **XP Farm Trade Perk Gate:** XP Farm uses the same sell checks as Profit for unpriced loot. Activation purchases that establish a tracked cost require the first Trade perk (Tier 1); without it, XP Farm behaves like Profit and reports skipped activations.
+
 ## [v0.7.0] - 2026-12-16
 
 ### Changed

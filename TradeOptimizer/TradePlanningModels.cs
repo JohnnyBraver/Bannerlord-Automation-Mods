@@ -371,9 +371,26 @@ namespace TradeOptimizer
     {
         private readonly List<PlannedTradeAction> _actions = new List<PlannedTradeAction>();
         private readonly List<TradeDecisionTrace> _blockedCandidates = new List<TradeDecisionTrace>();
+        private readonly List<XpFarmLootHold> _xpFarmLootHolds = new List<XpFarmLootHold>();
+        private readonly HashSet<string> _xpFarmPerkGateItems = new HashSet<string>(StringComparer.Ordinal);
 
         public IReadOnlyList<PlannedTradeAction> Actions => _actions;
         public IReadOnlyList<TradeDecisionTrace> BlockedCandidates => _blockedCandidates;
+        public IReadOnlyList<XpFarmLootHold> XpFarmLootHolds => _xpFarmLootHolds;
+        public IReadOnlyCollection<string> XpFarmPerkGateItems => _xpFarmPerkGateItems;
+
+        public void RecordXpFarmPerkGate(string itemName)
+        {
+            if (!string.IsNullOrWhiteSpace(itemName))
+            {
+                _xpFarmPerkGateItems.Add(itemName);
+            }
+        }
+
+        public void RecordXpFarmLootHold(string itemName, int quantity, int currentPrice, int minimumSellPrice)
+        {
+            _xpFarmLootHolds.Add(new XpFarmLootHold(itemName, quantity, currentPrice, minimumSellPrice));
+        }
 
         public void RecordAction(PlannedTradeAction action)
         {
@@ -507,6 +524,22 @@ namespace TradeOptimizer
                     return TradeActionType.Buy;
             }
         }
+    }
+
+    internal sealed class XpFarmLootHold
+    {
+        public XpFarmLootHold(string itemName, int quantity, int currentPrice, int minimumSellPrice)
+        {
+            ItemName = itemName;
+            Quantity = quantity;
+            CurrentPrice = currentPrice;
+            MinimumSellPrice = minimumSellPrice;
+        }
+
+        public string ItemName { get; }
+        public int Quantity { get; }
+        public int CurrentPrice { get; }
+        public int MinimumSellPrice { get; }
     }
 
     internal static class TradeBlockReasonFormatter

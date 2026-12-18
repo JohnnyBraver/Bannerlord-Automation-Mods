@@ -15,6 +15,8 @@ namespace TradeOptimizer
         public float ItemWeight { get; set; }
         public bool MarginSwappingEnabled { get; set; }
         public bool SwapCandidateAvailable { get; set; }
+        public int SwapSellPrice { get; set; }
+        public float SwapFreedCargo { get; set; }
         public float SwapProfitDensity { get; set; }
         public float ProfitDensity { get; set; }
         public TradingStance Stance { get; set; }
@@ -79,20 +81,13 @@ namespace TradeOptimizer
                 return TradeBuyCandidateDecision.Block(TradeBlockReason.HerdingLimitExceeded);
             }
 
-            if (input.EnforceCargoLimit && input.FreeCargo < input.ItemWeight)
-            {
-                if (input.MarginSwappingEnabled)
-                {
-                    if (input.SwapCandidateAvailable && input.SwapProfitDensity < input.ProfitDensity)
-                    {
-                        return TradeBuyCandidateDecision.Accept(requiresSwap: true);
-                    }
-
-                    return TradeBuyCandidateDecision.Block(TradeBlockReason.MarginSwapNotBetter);
-                }
-
-                return TradeBuyCandidateDecision.Block(TradeBlockReason.Overburdened);
-            }
+            bool cargoBlocked = input.EnforceCargoLimit && input.FreeCargo < input.ItemWeight;
+            bool canMarginSwap = cargoBlocked
+                && input.MarginSwappingEnabled
+                && input.SwapCandidateAvailable
+                && input.SwapFreedCargo >= input.ItemWeight - input.FreeCargo
+                && input.SwapProfitDensity < input.ProfitDensity
+                && input.CurrentBalance + input.SwapSellPrice >= input.CurrentPrice;
 
             bool countCapEnabled = input.BuyCapPolicy == BuyCapPolicy.Count || input.BuyCapPolicy == BuyCapPolicy.Both;
             if (countCapEnabled)
@@ -119,7 +114,7 @@ namespace TradeOptimizer
                 }
             }
 
-            if (input.CurrentBalance < input.CurrentPrice)
+            if (input.CurrentBalance < input.CurrentPrice && !canMarginSwap)
             {
                 return TradeBuyCandidateDecision.Block(TradeBlockReason.BudgetProtection, $"available={input.CurrentBalance}, price={input.CurrentPrice}");
             }
@@ -152,6 +147,16 @@ namespace TradeOptimizer
             if (input.AveragePrice - input.CurrentPrice <= 0f)
             {
                 return TradeBuyCandidateDecision.Block(TradeBlockReason.NoProfitExpected);
+            }
+
+            if (cargoBlocked)
+            {
+                if (canMarginSwap)
+                {
+                    return TradeBuyCandidateDecision.Accept(requiresSwap: true);
+                }
+
+                return TradeBuyCandidateDecision.Block(TradeBlockReason.MarginSwapNotBetter);
             }
 
             return TradeBuyCandidateDecision.Accept();

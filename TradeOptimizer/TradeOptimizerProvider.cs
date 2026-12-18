@@ -7,6 +7,7 @@ using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.ViewModelCollection.Inventory;
 using TaleWorlds.Core;
+using TaleWorlds.Library;
 using SettlementAutomationCore;
 using SettlementAutomationCore.Transactions;
 
@@ -207,7 +208,14 @@ namespace TradeOptimizer
             public bool IsSale { get; }
         }
 
-        private List<TradeOrder> SimulateAndCollectOrders(MobileParty party, Settlement settlement, bool runSell, bool runBuy, HashSet<string>? excludedItems = null, bool isMainCall = true)
+        private List<TradeOrder> SimulateAndCollectOrders(
+            MobileParty party,
+            Settlement settlement,
+            bool runSell,
+            bool runBuy,
+            HashSet<string>? excludedItems = null,
+            bool isMainCall = true,
+            Action<TradePlan>? onPlanCreated = null)
         {
             var orders = new List<TradeOrder>();
             var settings = Settings.Instance;
@@ -241,6 +249,7 @@ namespace TradeOptimizer
 
             // Run optimization on cloned trade rosters so demand-sensitive prices shift safely.
             var plan = TradingEngine.PlanOptimization(vm, runSell, runBuy, tradeContext, excludedItems, applyTransfers: true);
+            onPlanCreated?.Invoke(plan);
             if (settings.SimulationMode)
             {
                 return orders;
@@ -258,7 +267,31 @@ namespace TradeOptimizer
             {
                 return new List<TradeOrder>();
             }
-            return SimulateAndCollectOrders(party, settlement, runSell: true, runBuy: false, isMainCall: true);
+            return SimulateAndCollectOrders(
+                party,
+                settlement,
+                runSell: true,
+                runBuy: false,
+                isMainCall: true,
+                onPlanCreated: plan => ReportXpFarmLootHolds(plan, settings.SimulationMode));
+        }
+
+        private static void ReportXpFarmLootHolds(TradePlan plan, bool simulationMode)
+        {
+            if (plan.XpFarmLootHolds.Count == 0) return;
+
+            string examples = string.Join(", ", plan.XpFarmLootHolds
+                .Take(3)
+                .Select(hold => hold.MinimumSellPrice > 0
+                    ? $"{hold.Quantity}x {hold.ItemName} ({hold.CurrentPrice}d now; {hold.MinimumSellPrice}d needed)"
+                    : $"{hold.Quantity}x {hold.ItemName} (no price reference)"));
+            string extra = plan.XpFarmLootHolds.Count > 3
+                ? $", and {plan.XpFarmLootHolds.Count - 3} more stacks"
+                : string.Empty;
+            string verb = simulationMode ? "would keep" : "kept";
+            string message = $"[Trade Optimizer] XP Farm {verb} unpriced loot that did not pass the sell check: {examples}{extra}.";
+            InformationManager.DisplayMessage(new InformationMessage(message));
+            TradingEngine.WriteLog($"[Player Notice] {message}");
         }
 
         // IFreeTradeAnalyzer: analyzes market and returns a TradeProposal within the given context limits
@@ -305,12 +338,41 @@ namespace TradeOptimizer
                 context.SellableItems);
 
             var plan = TradingEngine.PlanOptimization(vm, runSell, runBuy, planningContext, applyTransfers: true);
+            ReportXpFarmActivations(plan, settings.SimulationMode);
             if (settings.SimulationMode)
             {
                 return new TradeProposal(actions);
             }
 
             return plan.ToTradeProposal();
+        }
+
+        private static void ReportXpFarmActivations(TradePlan plan, bool simulationMode)
+        {
+            if (plan.XpFarmPerkGateItems.Count > 0)
+            {
+                string items = string.Join(", ", plan.XpFarmPerkGateItems.Take(3));
+                string extraItems = plan.XpFarmPerkGateItems.Count > 3
+                    ? $", and {plan.XpFarmPerkGateItems.Count - 3} more items"
+                    : string.Empty;
+                string gateMessage = $"[Trade Optimizer] XP Farm activation skipped for unpriced loot ({items}{extraItems}): Tier 1 Trade perk required. Loot remains in inventory.";
+                InformationManager.DisplayMessage(new InformationMessage(gateMessage));
+                TradingEngine.WriteLog($"[Player Notice] {gateMessage}");
+            }
+
+            var activations = plan.Actions
+                .Where(action => action.Phase == TradePlanPhase.XpFarmActivation && action.Kind == PlannedTradeActionKind.Buy)
+                .ToList();
+            if (activations.Count == 0) return;
+
+            string purchases = string.Join(", ", activations
+                .Take(3)
+                .Select(action => $"{action.Quantity}x {action.ItemName}"));
+            string extra = activations.Count > 3 ? $", and {activations.Count - 3} more items" : string.Empty;
+            string verb = simulationMode ? "would buy" : "planned activation buy";
+            string message = $"[Trade Optimizer] XP Farm {verb}: {purchases}{extra}. Loot stays in inventory for a later profitable sale.";
+            InformationManager.DisplayMessage(new InformationMessage(message));
+            TradingEngine.WriteLog($"[Player Notice] {message}");
         }
     }
 }
