@@ -4,6 +4,10 @@
 
 Required by Trade Optimizer v0.8.0. The existing single-transaction provider interface remains available.
 
+### Fixed
+
+- Core now settles each staged exchange with recorded transfers even when a later exchange has already restored the original inventory. This prevents a sale from losing its gold and trade history during a repurchase.
+
 ### Added
 
 - Simulated town markets expose the category price factor after draft transfers for perk-based merchant comparisons.

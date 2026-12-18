@@ -30,7 +30,7 @@ namespace TradeOptimizer
     public enum LootHandlingMode
     {
         Liquidate,
-        Crush,
+        ConvertToTradeXp,
         Profit
     }
 
@@ -129,7 +129,7 @@ namespace TradeOptimizer
         private static readonly IReadOnlyList<LootHandlingModeOption> LootHandlingModeOptions = new List<LootHandlingModeOption>
         {
             new LootHandlingModeOption("Liquidate (Untracked Stacks)", LootHandlingMode.Liquidate),
-            new LootHandlingModeOption("Price Crush (Rebuy Untracked)", LootHandlingMode.Crush),
+            new LootHandlingModeOption("Convert to Trade XP", LootHandlingMode.ConvertToTradeXp),
             new LootHandlingModeOption("Profit (Treat as Normal)", LootHandlingMode.Profit)
         };
 
@@ -176,7 +176,7 @@ namespace TradeOptimizer
         public bool AutoDraftCaravanTrade { get; set; }
 
         [SettingPropertyDropdown("Trading Stance", RequireRestart = false,
-            HintText = "Vanilla Indicators uses strong green Tier 1 sales for Balanced and Max Profit. Aggressive also accepts green. Tier 2 buys require strong green for Max Profit and for Balanced near capacity. Max Profit never swaps. Aggressive may also sell profitable tracked units and rebuy at strong discounts using available gold.", Order = 0)]
+            HintText = "Vanilla Indicators uses strong green Tier 1 sales for Balanced and Max Profit. Aggressive also accepts green. Tier 2 buys require strong green for Max Profit and for Balanced near capacity. Max Profit never swaps.", Order = 0)]
         [SettingPropertyGroup("Trading Strategy", GroupOrder = 2)]
         public Dropdown<TradingStanceOption> TradingStanceDropdown { get; set; } =
             new Dropdown<TradingStanceOption>(TradingStanceOptions, 0);
@@ -261,7 +261,7 @@ namespace TradeOptimizer
 
         private float _goodBuyThreshold = 0.50f;
         [SettingPropertyFloatingInteger("Good Buy Threshold", 0.10f, 0.80f, "#0.00", RequireRestart = false,
-            HintText = "Balanced applies this tighter buy limit at the Cargo Selectivity Threshold. Aggressive also uses it for tracked price crush. Default: 0.50.", Order = 2)]
+            HintText = "Balanced applies this tighter buy limit at the Cargo Selectivity Threshold. Default: 0.50.", Order = 2)]
         [SettingPropertyGroup("Custom Thresholds", GroupOrder = 3)]
         public float GoodBuyThreshold
         {
@@ -307,7 +307,7 @@ namespace TradeOptimizer
         public bool EnableMarginSwapping => Stance != TradingStance.MaxProfit && SwapOpportunityCostPercent > 0;
 
         [SettingPropertyDropdown("Untracked Goods", RequireRestart = false,
-            HintText = "Profit uses normal thresholds. Price Crush also sells and repurchases fully untracked goods at a qualifying town buy price on automatic entry. Net cost can use all gold above Core reserves. Later profitable resale earns XP. Liquidate sells fully untracked goods at any positive price. Before Tier 1 all modes use Profit.", Order = 0)]
+            HintText = "Profit uses ordinary sales. Convert to Trade XP sells and rebuys unreserved units of fully untracked stacks on automatic town entry when the buy signal and saturation check pass. Costs the spread. XP requires a later profitable sale. Liquidate sells fully untracked goods at any positive price. Without Tier 1 access all modes use Profit.", Order = 0)]
         [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
         public Dropdown<LootHandlingModeOption> LootHandlingDropdown { get; set; } =
             new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 1);

@@ -14,24 +14,25 @@ namespace TradeOptimizer
         public int Quantity { get; }
         public int Revenue { get; }
         public int Cost { get; }
-        public string ProfitNote { get; }
         public int NetCost => Cost - Revenue;
 
-        private RoundTripQuote(EquipmentElement element, RoundTripTotals totals, float? basis)
+        // Core validates the exact staged rebuy before ordinary purchases. Vanilla
+        // combines later units of the same item into one receipt at confirmation.
+        internal static bool Confirmed(bool sold, int quantity, int cost, int bought, int paid) =>
+            sold && (bought == quantity ? paid == cost : bought > quantity && paid > cost);
+
+        private RoundTripQuote(EquipmentElement element, RoundTripTotals totals)
         {
             Element = element;
             Quantity = totals.Quantity;
             Revenue = totals.Revenue;
             Cost = totals.Cost;
-            ProfitNote = basis.HasValue
-                ? $" Tracked sale margin {Revenue - Quantity * basis.Value:F2}d before rebuy."
-                : " Untracked conversion. Trade XP requires a later profitable sale.";
         }
 
         // Price both legs on an isolated market. Reversing a transfer on the
         // same InventoryLogic would refund the last quote instead of repricing it.
         public static RoundTripQuote? Estimate(TradeContext context, EquipmentElement element, int quantity,
-            float? basis, int budget, int valueLimit, float buyLimit)
+            int budget, int valueLimit, float buyLimit)
         {
             if (quantity <= 0 || !context.Settlement.IsTown ||
                 !(context.Logic.MarketData is TownMarketData town)) return null;
@@ -43,14 +44,11 @@ namespace TradeOptimizer
                 int sale = market.GetPrice(element, context.Party, true, context.Logic.OtherParty);
                 market.OnRosterUpdated(unit, 1);
                 // Buying back N units visits these exact stock levels in reverse.
-                // Pair each quote now so a budget cap can shorten the profitable prefix.
                 int buy = market.GetPrice(element, context.Party, false, context.Logic.OtherParty);
-                if (!totals.TryAdd(sale, buy, basis, context.AvailableMerchantGold, budget, valueLimit, buyLimit))
-                    break;
+                if (!totals.TryAdd(sale, buy, context.AvailableMerchantGold, budget, valueLimit, buyLimit))
+                    return null;
             }
-            // Untracked conversion remains all-or-nothing for the sellable quantity.
-            if (totals.Quantity == 0 || (!basis.HasValue && totals.Quantity != quantity)) return null;
-            return new RoundTripQuote(element, totals, basis);
+            return new RoundTripQuote(element, totals);
         }
     }
 
@@ -60,9 +58,9 @@ namespace TradeOptimizer
         public int Revenue { get; private set; }
         public int Cost { get; private set; }
 
-        internal bool TryAdd(int sale, int buy, float? basis, int merchantGold, int budget, int valueLimit, float buyLimit)
+        internal bool TryAdd(int sale, int buy, int merchantGold, int budget, int valueLimit, float buyLimit)
         {
-            if (sale <= 0 || buy <= 0 || buy > buyLimit || (basis.HasValue && sale <= basis.Value)) return false;
+            if (sale <= 0 || buy <= 0 || buy > buyLimit) return false;
             long revenue = (long)Revenue + sale;
             long cost = (long)Cost + buy;
             if (revenue > merchantGold || cost > valueLimit || cost < revenue || cost - revenue > budget)

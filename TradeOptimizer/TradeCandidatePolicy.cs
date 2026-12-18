@@ -128,21 +128,25 @@ namespace TradeOptimizer
             return resistance * share * weight / 10f;
         }
 
+        // Unknown history and a mixed stack are both ineligible. Selling any
+        // tracked prefix just to buy it back spends the spread on existing basis.
+        internal static bool CanConvert(int? purchased) => purchased == 0;
+
         // One marginal price check for ordinary buys, sale conflicts and round trips.
         // A funded merchant swap instead checks the combined margin of both legs.
         internal static TradeBlockReason BuyPrice(int price, float reference, TradingStance stance,
-            bool nearLimit, float factor, float goodLimit, int? band, int? discount, bool strong = false,
+            bool nearLimit, float factor, float goodLimit, int? band, int? discount,
             float saturation = 0)
         {
             if (price <= 0 || reference <= 0) return TradeBlockReason.PriceThreshold;
             if (band.HasValue)
             {
-                if (!VanillaSignals.AcceptBuy(band.Value, strong ? TradingStance.MaxProfit : stance, nearLimit))
+                if (!VanillaSignals.AcceptBuy(band.Value, stance, nearLimit))
                     return TradeBlockReason.PriceThreshold;
             }
             else
             {
-                if ((strong || (stance == TradingStance.Balanced && nearLimit)) && price > goodLimit)
+                if ((stance == TradingStance.Balanced && nearLimit) && price > goodLimit)
                     return TradeBlockReason.CargoNearLimit;
                 if (!PassesBuyPriceThreshold(price, reference, factor, discount))
                     return TradeBlockReason.PriceThreshold;
