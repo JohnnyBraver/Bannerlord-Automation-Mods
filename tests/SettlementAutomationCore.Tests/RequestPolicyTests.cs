@@ -13,6 +13,18 @@ namespace SettlementAutomationCore.Tests
 {
     public class RequestPolicyTests
     {
+        [Theory]
+        [InlineData(1000, 500, 0, 500, true)]
+        [InlineData(1000, 499, 0, 500, false)]
+        [InlineData(1000, 1000, 0, 0, true)]
+        [InlineData(500, 600, 100, 0, true)]
+        [InlineData(500, 601, 100, 0, false)]
+        [InlineData(500, 0, 0, 500, false)]
+        public void ExactExchangeChecksBothPursesAfterNetting(int sales, int buys, int player, int merchant, bool expected)
+        {
+            Assert.Equal(expected, SubModule.CanSettle(sales, buys, player, merchant));
+        }
+
         [Fact]
         public void SortRequests_OrdersByProfileThenPriorityDescending()
         {

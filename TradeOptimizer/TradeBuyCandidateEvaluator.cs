@@ -36,6 +36,7 @@ namespace TradeOptimizer
         public int MaxStackSizeToBuy { get; set; }
         public int MaxStackValueToBuy { get; set; }
         public bool SoldInSameStop { get; set; }
+        public bool FundingSale { get; set; }
     }
 
     internal sealed class TradeBuyCandidateDecision
@@ -130,6 +131,12 @@ namespace TradeOptimizer
             {
                 return TradeBuyCandidateDecision.Block(TradeBlockReason.AveragePriceUndetermined);
             }
+
+            // A linked sale supplies a separate margin check. Keep all inventory,
+            // budget, category, same-stop and cargo restrictions in force.
+            if (input.FundingSale)
+                return cargoBlocked ? TradeBuyCandidateDecision.Block(TradeBlockReason.Overburdened)
+                    : TradeBuyCandidateDecision.Accept();
 
             if (input.Stance == TradingStance.Balanced && input.CargoFullness >= input.CargoLimitThreshold && input.CurrentPrice > input.GoodBuyLimit)
             {

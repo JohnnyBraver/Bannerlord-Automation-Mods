@@ -9,6 +9,7 @@
 [size=4][b]Main features[/b][/size]
 [size=3][color=#D4D4D8]- Automation Toggle: Disable settlement-entry trading and automatic reports without removing the manual inventory button.
 - Auto-Trade on Entry: Seamless trade execution whenever entering town/village gates.
+- Caravan Trade: Choose trade in dialogue, then press Auto or enable Draft on Caravan Trade Screen. Review the exchange before confirming.
 - Dynamic Profit Calculations: Sells and buys based on average local or global price margins.
 - Trading Stance: Balanced becomes more selective near capacity. Max Profit holds goods in cheap markets. Aggressive keeps buying up to capacity and favors qualifying profitable sales with a first Trade perk.
 - Budget & Cargo Protection: Restricts spending based on wages protection, safety gold, shared carry-capacity reserve, and party cargo limits.

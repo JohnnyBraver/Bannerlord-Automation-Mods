@@ -323,7 +323,7 @@ namespace TradeOptimizer
         private static void ReportCrush(string message)
         {
             TradingEngine.WriteLog(message);
-            if (SettlementAutomationCore.Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off)
+            if (AutomationRegistry.ReportsEnabled)
                 InformationManager.DisplayMessage(new InformationMessage(message));
         }
 
@@ -338,6 +338,13 @@ namespace TradeOptimizer
             if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement)
                 return new TradeProposal(actions);
 
+            if (!TradeCandidatePolicy.AllowsMarket(context.Settlement.IsVillage, false,
+                PricingService.HasTier1Perks(), PricingService.HasTier2Perks(), settings.PricingReference))
+            {
+                if (!initial) TradingEngine.WriteLog($"[Trade] {context.Settlement.Name}: village skipped until a Trade pricing perk is unlocked.");
+                return new TradeProposal(actions);
+            }
+
             if (initial && (!settings.ShouldSplitTransactions || settings.SimulationMode))
                 return new TradeProposal(actions);
 
@@ -345,7 +352,7 @@ namespace TradeOptimizer
             {
                 string summary = string.Join(", ", sold.Take(3).Select(s => $"{s.Quantity}x {s.EquipmentElement.Item.Name}"));
                 string extra = sold.Count > 3 ? $" and {sold.Count - 3} more" : "";
-                if (SettlementAutomationCore.Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off)
+                if (AutomationRegistry.ReportsEnabled)
                     InformationManager.DisplayMessage(new InformationMessage($"[Trade] Split sale confirmed at {context.Settlement.Name}: {summary}{extra}."));
             }
 
@@ -392,7 +399,7 @@ namespace TradeOptimizer
             }
 
             var proposal = plan.ToTradeProposal();
-            var swaps = plan.Actions.Where(a => a.Phase == TradePlanPhase.MarginSwap).ToList();
+            var swaps = plan.Actions.Where(a => a.Phase == TradePlanPhase.MarginSwap || a.Phase == TradePlanPhase.MerchantSwap).ToList();
             if (swaps.Count > 0)
             {
                 proposal.OnConfirmed = (sales, purchases) =>
@@ -414,9 +421,11 @@ namespace TradeOptimizer
                     }
                     string Describe(PlannedTradeActionKind kind) => string.Join(", ", swaps.Where(a => a.Kind == kind)
                         .Select(a => $"{a.Quantity}x {a.ItemName}"));
-                    string message = $"[Margin Swap] {settlement.Name}: sold {Describe(PlannedTradeActionKind.Sell)} to buy {Describe(PlannedTradeActionKind.Buy)}.";
+                    string message = proposal.RequireExactExchange
+                        ? $"[Merchant Swap] {settlement.Name}: bought {Describe(PlannedTradeActionKind.Buy)} and sold {Describe(PlannedTradeActionKind.Sell)}."
+                        : $"[Margin Swap] {settlement.Name}: sold {Describe(PlannedTradeActionKind.Sell)} to buy {Describe(PlannedTradeActionKind.Buy)}.";
                     TradingEngine.WriteLog(message);
-                    if (SettlementAutomationCore.Settings.Instance?.CoreReportingModeSetting != CoreReportingMode.Off)
+                    if (AutomationRegistry.ReportsEnabled)
                         InformationManager.DisplayMessage(new InformationMessage(message));
                 };
             }

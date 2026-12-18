@@ -6,6 +6,9 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Changed
 
+- **Village and caravan trading** in Perk-Based starts with profitable tracked sales at Tier 1. Market purchases require a live Tier 2 merchant comparison. Use Auto on a caravan trade screen. Prices from earlier settlement visits are never carried into caravan trades.
+- **Merchant gold** can now trigger a swap in Balanced and Aggressive. The optimizer can buy goods to help the trader pay for a qualifying sale. Swap Opportunity Cost limits overpayment against the sale premium. Set it to 0 to disable swaps.
+- **MCM** separates item categories, pricing, cargo, loot, surplus food and purchase limits. Price Crush Budget rounds to the nearest 100d. Surplus Food Stock Limit rounds to the nearest 10 units per food type and caps at 200. Existing values follow the same rules.
 - **Perk-Based pricing** uses the game's merchant category average across other towns with either second Trade perk. Always Local selections return to Perk-Based. Always Global remains available.
 - **Balanced trading** can sell cargo to make room for a better buy. The new Swap Opportunity Cost slider replaces the toggle and defaults to 50%. A purchase with 20d of expected profit can give up at most 10d by selling early. Set it to 0 to disable swaps. Max Profit never forces a swap.
 - **Preserve XP** replaces XP Farm and is the default for new settings. Existing Profit selections stay on Profit. Buying a few matching units cannot make the rest of a stack eligible for Trade XP.
@@ -13,6 +16,7 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Added
 
+- **Draft on Caravan Trade Screen** optionally prepares an exchange when you choose to trade in caravan dialogue. Default off. You review and confirm the draft. Manual Auto clicks, skipped runs and draft results appear in the Trade Optimizer log.
 - **Price Crush Budget** defaults to 0 (off). With Tier 1 and Preserve XP, a town already offering a Good Buy can buy unreserved goods from a fully untracked stack. The optimizer buys them back in the second transaction before ordinary purchases. The budget limits the net cost per visit. Buy caps include repurchases. Earning Trade XP still requires a later profitable sale.
 - **Aggressive** keeps the regular buy limit near capacity and allows the same optional swaps as Balanced. With Tier 1 and a Price Crush Budget, it can sell purchased units in a Good Buy town while each quote exceeds purchase cost, buy them back and keep buying. This can earn XP sooner at the cost of the spread. The ordinary sell threshold still applies outside price crush. Balanced remains the default.
 - **Rumor Weight** defaults to 25%. Before Tier 2, Perk-Based can rank eligible buys using visible resale rumors. Set 0% to ignore them or 100% for rumor-only ranking estimates where available. Purchase costs and eligibility stay unchanged.

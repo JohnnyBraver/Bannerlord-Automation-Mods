@@ -6,6 +6,7 @@ Required by Trade Optimizer v0.8.0. The existing single-transaction provider int
 
 ### Added
 
+- Free trade providers can request an exact exchange with linked sales and purchases. Core checks both parties' net gold limits and reverses the draft if the quantities or prices change. Manual caravan trade contexts use the active trader's funds.
 - Providers can submit ordered buy and sell batches through `ITradeSequenceProvider`. Core checks quantities, optional price totals, budgets and inventory reservations before confirmation. The final batch can include ordinary trades.
 - Providers can supply a fallback sequence for failed staging and callbacks for confirmed transfers or interrupted sequences.
 - Purchase history queries return the recorded quantity and average cost. The query distinguishes an unavailable ledger from an item with no purchases.

@@ -6,6 +6,23 @@ namespace TradeOptimizer.Tests
 {
     public class TradeOptimizerSafetyTests
     {
+        [Theory]
+        [InlineData(-1, 0, 0)]
+        [InlineData(0, 0, 0)]
+        [InlineData(49, 0, 50)]
+        [InlineData(50, 100, 50)]
+        [InlineData(104, 100, 100)]
+        [InlineData(105, 100, 110)]
+        [InlineData(200, 200, 200)]
+        [InlineData(1000, 1000, 200)]
+        [InlineData(4950, 5000, 200)]
+        [InlineData(int.MaxValue, 5000, 200)]
+        public void TradeSlidersSnapAndBoundSavedValues(int value, int budget, int food)
+        {
+            Assert.Equal(budget, TradeSettingSteps.PriceCrush(value));
+            Assert.Equal(food, TradeSettingSteps.FoodStock(value));
+        }
+
         [Fact]
         public void AnalyzeMarket_DoesNotRunSecondSellSimulationForSplitTransactions()
         {

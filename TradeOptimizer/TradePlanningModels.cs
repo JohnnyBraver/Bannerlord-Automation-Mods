@@ -12,7 +12,8 @@ namespace TradeOptimizer
     {
         Sell,
         DirectBuy,
-        MarginSwap
+        MarginSwap,
+        MerchantSwap
     }
 
     internal enum PlannedTradeActionKind
@@ -469,13 +470,14 @@ namespace TradeOptimizer
 
         public TradeProposal ToTradeProposal()
         {
+            bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MerchantSwap);
             var actions = ToAggregatedActions()
                 .Select(action => new TradeAction(
                     action.EquipmentElement,
                     action.Quantity,
-                    ToCoreActionType(action.Kind)))
+                    ToCoreActionType(action.Kind)) { ExpectedGold = exact ? action.Gold : null })
                 .ToList();
-            return new TradeProposal(actions);
+            return new TradeProposal(actions) { RequireExactExchange = exact };
         }
 
         private List<PlannedTradeAction> ToAggregatedActions()

@@ -56,6 +56,18 @@ namespace TradeOptimizer
             }
 
             var refMode = settings.PricingReference;
+            // SPItemVM checks the encounter's settlement, not the merchant type.
+            // Never synthesize a missing caravan comparison or reuse a cached one.
+            if (logic?.OtherParty?.MobileParty?.IsCaravan == true)
+            {
+                if (refMode == PricingReferenceMode.AlwaysGlobal)
+                    return MarketPriceQueries.GetTownBuyPriceAverage(eqElement) ?? 0f;
+                var current = Settlement.CurrentSettlement;
+                if (current == null || (!current.IsFortification && !current.IsVillage) || !HasTier2Perks())
+                    return 0f;
+                float average = logic.GetAveragePriceFactorItemCategory(eqElement.Item.ItemCategory);
+                return average > 0 ? NeutralPrice(eqElement, average) : 0f;
+            }
             if (refMode == PricingReferenceMode.AlwaysGlobal)
             {
                 return GetWorldAveragePrice(eqElement);
@@ -63,6 +75,7 @@ namespace TradeOptimizer
             // Tier 2 is independent of Tier 1. Separate cache entries allow a perk
             // acquired mid-day to take effect without revaluing ordinary fills.
             bool merchantPerk = HasTier2Perks();
+            if (!merchantPerk && logic?.CurrentSettlementComponent is Village) return 0;
             return GetMarketReference(logic, eqElement, refMode, merchantPerk,
                 () => merchantPerk ? MerchantReference(logic, eqElement) : GetLocalCategoryAveragePrice(logic, eqElement));
         }
@@ -72,13 +85,16 @@ namespace TradeOptimizer
             // SPItemVM reads InventoryLogic's category mean excluding the local town.
             // Cloned sessions may lack that table or be opened outside a settlement.
             var settlement = logic?.CurrentSettlementComponent?.Settlement ?? Settlement.CurrentSettlement;
-            var town = settlement?.Village?.Bound?.Town ?? settlement?.Town ?? MarketPriceQueries.GetReferenceTown(logic);
-            if (town == null) return 0;
             var category = element.Item.ItemCategory;
             float factor = settlement == Settlement.CurrentSettlement
                 ? logic?.GetAveragePriceFactorItemCategory(category) ?? -99f : -99f;
             if (factor <= 0)
             {
+                // A village has no independent price table. Never infer its reference
+                // from the penalized offer or query the bound town's item prices.
+                if (settlement?.IsVillage == true) return 0;
+                var town = settlement?.Town ?? MarketPriceQueries.GetReferenceTown(logic);
+                if (town == null) return 0;
                 float sum = 0;
                 int count = 0;
                 foreach (var other in Town.AllTowns)
@@ -90,6 +106,11 @@ namespace TradeOptimizer
                 if (count == 0) return 0;
                 factor = sum / count;
             }
+            return NeutralPrice(element, factor);
+        }
+
+        private static float NeutralPrice(EquipmentElement element, float factor)
+        {
             // Convert the factor to neutral buy denars without rounding each town's
             // quote (especially important for grain). Actual transfers use live prices.
             float penalty = Campaign.Current.Models.TradeItemPriceFactorModel.GetTradePenalty(
@@ -126,6 +147,7 @@ namespace TradeOptimizer
 
         public static float GetLocalCategoryAveragePrice(InventoryLogic? logic, EquipmentElement eqElement)
         {
+            if (logic?.CurrentSettlementComponent is Village) return 0;
             var town = MarketPriceQueries.GetReferenceTown(logic);
             if (town != null)
             {

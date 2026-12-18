@@ -2621,7 +2621,8 @@ namespace SettlementAutomationCore
 
                     int actualGoldGained = initialDebt - logic.TransactionDebt;
                     availableGold += actualGoldGained;
-                    availableMerchantGold = Math.Max(0, availableMerchantGold - actualGoldGained);
+                    availableMerchantGold = exactQuantity ? availableMerchantGold - actualGoldGained
+                        : Math.Max(0, availableMerchantGold - actualGoldGained);
                     sellableItems = ConsumeSellableItems(sellableItems, action.EquipmentElement, toSell);
                     Record(() => marketReport.AddSold(action.EquipmentElement, toSell, actualGoldGained, providerName, stage));
                     if (!action.EquipmentElement.Item.IsAnimal && !action.EquipmentElement.Item.IsMountable)

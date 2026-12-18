@@ -47,6 +47,10 @@ namespace SettlementAutomationCore
     {
         public List<TradeAction> Actions { get; }
 
+        // For ordinary free trade, settle both directions together. Requires
+        // distinct stacks and an exact gold total for every buy and sale.
+        public bool RequireExactExchange { get; set; }
+
         public System.Action<IReadOnlyList<(ItemRosterElement Stack, int Gold)>, IReadOnlyList<(ItemRosterElement Stack, int Gold)>>? OnConfirmed { get; set; }
 
         public TradeProposal(List<TradeAction> actions)

@@ -4,6 +4,45 @@ namespace TradeOptimizer.Tests
 {
     public class TradePricingTests
     {
+        [Theory]
+        [InlineData(false, true, true, false, true)]
+        [InlineData(false, true, true, true, false)]
+        [InlineData(false, true, false, false, false)]
+        [InlineData(false, false, true, false, false)]
+        [InlineData(true, false, false, true, true)]
+        public void CaravanDraftsRespectOptInAndExistingTransfers(bool manual, bool enabled, bool autoDraft,
+            bool pending, bool expected)
+        {
+            Assert.Equal(expected, TradeCandidatePolicy.CaravanDraftBlock(manual, enabled, autoDraft, pending) == null);
+        }
+
+        [Fact]
+        public void OptionalStaticMarketsRequirePricingInformation()
+        {
+            const PricingReferenceMode mode = PricingReferenceMode.PerkBased;
+            Assert.True(TradeCandidatePolicy.AllowsMarket(false, false, false, false, mode));
+            Assert.False(TradeCandidatePolicy.AllowsMarket(true, false, false, false, mode));
+            Assert.False(TradeCandidatePolicy.AllowsMarket(false, true, false, false, mode));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, true, false, mode));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(false, true, true, false, mode));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, false, true, mode));
+            Assert.True(TradeCandidatePolicy.AllowsMarket(true, false, false, false, PricingReferenceMode.AlwaysGlobal));
+            Assert.False(TradeCandidatePolicy.VisibleProfit(0, 120));
+            Assert.False(TradeCandidatePolicy.VisibleProfit(100, 105));
+            Assert.True(TradeCandidatePolicy.VisibleProfit(100, 106));
+        }
+
+        [Theory]
+        [InlineData(20, 10, 50, true)]
+        [InlineData(20, 11, 50, false)]
+        [InlineData(20, 20, 100, false)]
+        [InlineData(0, 0, 50, false)]
+        [InlineData(20, 0, 0, false)]
+        public void ExchangeOnlySpendsAllowedSalePremium(float premium, float loss, int percent, bool allowed)
+        {
+            Assert.Equal(allowed, TradePlanner.CanFundSale(premium, loss, percent));
+        }
+
         [Fact]
         public void TrackedSalesStopAtCostEvenIfTheSpreadExceedsTheProfit()
         {

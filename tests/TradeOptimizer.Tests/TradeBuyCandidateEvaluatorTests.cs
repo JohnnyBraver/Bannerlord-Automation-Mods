@@ -179,6 +179,24 @@ namespace TradeOptimizer.Tests
             Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
         }
 
+        [Fact]
+        public void ExchangePurchasesCanExceedPriceThresholdButKeepHardLimits()
+        {
+            var input = ViableInput();
+            input.FundingSale = true;
+            input.CurrentPrice = 105;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.FreeCargo = 0;
+            Assert.Equal(TradeBlockReason.Overburdened, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.FreeCargo = 100;
+            input.CurrentBalance = 100;
+            Assert.Equal(TradeBlockReason.BudgetProtection, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.CurrentBalance = 105;
+            input.BuyCapPolicy = BuyCapPolicy.Count;
+            input.MaxStackSizeToBuy = 0;
+            Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
         private static TradeBuyCandidateInput ViableInput()
         {
             return new TradeBuyCandidateInput

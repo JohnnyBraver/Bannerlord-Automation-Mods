@@ -109,9 +109,25 @@ namespace SettlementAutomationCore
                     var pendingSales = final.Logic.GetSoldItems();
                     if (proposal.Actions.Any(a => a.ActionType == TradeActionType.Buy &&
                         pendingSales.Any(f => f.Item1.EquipmentElement.Equals(a.EquipmentElement)))) continue;
-                    context = ExecuteTradeProposal(proposal, context, final.Logic, report, reg.ProviderName,
-                        AutomationTransactionStage.FreeTrade, final.Reports);
+                    if (proposal.RequireExactExchange)
+                    {
+                        var next = TryExactExchange(proposal, context, final, report, reg.ProviderName);
+                        if (next == null)
+                        {
+                            Helpers.Logger.WriteLog(reg.ProviderName, "Exchange rejected: quantities, prices or limits changed.");
+                            continue;
+                        }
+                        context = next;
+                    }
+                    else context = ExecuteTradeProposal(proposal, context, final.Logic, report, reg.ProviderName,
+                            AutomationTransactionStage.FreeTrade, final.Reports);
                     final.Receipts.Add(proposal);
+                }
+                catch (ExchangeRollbackException)
+                {
+                    final.Logic.Reset(true);
+                    NotifyInterrupted(plans);
+                    return;
                 }
                 catch (Exception ex) { Helpers.Logger.WriteLog(reg.ProviderName, $"Free trade failed: {ex.Message}"); }
             }
@@ -119,6 +135,78 @@ namespace SettlementAutomationCore
             {
                 final.Logic.Reset(true);
                 if (batches.Count > 1) NotifyInterrupted(plans);
+            }
+        }
+
+        private sealed class ExchangeRollbackException : Exception { }
+
+        internal static bool CanSettle(long sales, long buys, int playerGold, int merchantGold) =>
+            sales > 0 && buys > 0 && sales - buys <= merchantGold && buys - sales <= playerGold &&
+            playerGold + sales <= int.MaxValue && merchantGold + buys <= int.MaxValue;
+
+        private static TradeContext? TryExactExchange(TradeProposal proposal, TradeContext context,
+            TradeBatch batch, AutomationMarketReport report, string provider)
+        {
+            var logic = batch.Logic;
+            var actions = proposal.Actions;
+            if (actions.Any(a => a.Quantity <= 0 || !(a.ExpectedGold > 0) ||
+                    (a.ActionType != TradeActionType.Buy && a.ActionType != TradeActionType.Sell)) ||
+                actions.Select(a => a.EquipmentElement).Distinct().Count() != actions.Count) return null;
+            long sales = actions.Where(a => a.ActionType == TradeActionType.Sell).Sum(a => (long)a.ExpectedGold!.Value);
+            long buys = actions.Where(a => a.ActionType == TradeActionType.Buy).Sum(a => (long)a.ExpectedGold!.Value);
+            if (!CanSettle(sales, buys, context.AvailableGold, context.AvailableMerchantGold)) return null;
+
+            // Preserve previous providers' drafts, including mandatory repurchases.
+            // Vanilla reverses the latest units of a stack at their original prices.
+            var before = logic.GetBoughtItems().Concat(logic.GetSoldItems())
+                .ToDictionary(f => f.Item1.EquipmentElement, f => f.Item1.Amount);
+            var pending = new List<Action>();
+            int debt = logic.TransactionDebt;
+            var undo = new Stack<TransferCommand>();
+            bool accepted = false;
+            try
+            {
+                foreach (var action in actions.OrderBy(a => a.ActionType == TradeActionType.Buy))
+                {
+                    bool buy = action.ActionType == TradeActionType.Buy;
+                    var element = action.EquipmentElement;
+                    var source = buy ? InventoryLogic.InventorySide.OtherInventory : InventoryLogic.InventorySide.PlayerInventory;
+                    var target = buy ? InventoryLogic.InventorySide.PlayerInventory : InventoryLogic.InventorySide.OtherInventory;
+                    if (!logic.CheckItemRosterHasElement(source, new ItemRosterElement(element, action.Quantity), action.Quantity))
+                        return null;
+                    int previous = logic.TransactionDebt;
+                    var single = new TradeProposal(new List<TradeAction> { action });
+                    int added;
+                    try
+                    {
+                        context = ExecuteTradeProposal(single, context, logic, report, provider,
+                            AutomationTransactionStage.FreeTrade, pending, exactQuantity: true);
+                    }
+                    finally
+                    {
+                        before.TryGetValue(element, out int prior);
+                        var fills = buy ? logic.GetBoughtItems() : logic.GetSoldItems();
+                        added = fills.Where(f => f.Item1.EquipmentElement.Equals(element)).Sum(f => f.Item1.Amount) - prior;
+                        if (added > 0)
+                            undo.Push(TransferCommand.Transfer(added, target, source, new ItemRosterElement(element, added),
+                                EquipmentIndex.None, EquipmentIndex.None, Hero.MainHero.CharacterObject));
+                    }
+                    if (added != action.Quantity ||
+                        (logic.TransactionDebt - previous) * (buy ? 1 : -1) != action.ExpectedGold) return null;
+                }
+                if (context.AvailableMerchantGold < 0 || context.AvailableGold < 0) return null;
+                batch.Reports.AddRange(pending);
+                accepted = true;
+                return context;
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    try { while (undo.Count > 0) logic.AddTransferCommand(undo.Pop()); }
+                    catch { throw new ExchangeRollbackException(); }
+                    if (logic.TransactionDebt != debt) throw new ExchangeRollbackException();
+                }
             }
         }
 

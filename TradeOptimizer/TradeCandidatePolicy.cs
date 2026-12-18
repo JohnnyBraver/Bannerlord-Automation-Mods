@@ -5,6 +5,20 @@ namespace TradeOptimizer
 {
     internal static class TradeCandidatePolicy
     {
+        // Tier 1 values owned goods only. It cannot normalize a village quote.
+        internal static bool AllowsMarket(bool village, bool caravan, bool tier1, bool tier2, PricingReferenceMode pricing) =>
+            (!village && !caravan) || tier1 || tier2 || pricing == PricingReferenceMode.AlwaysGlobal;
+
+        internal static string? CaravanDraftBlock(bool manual, bool enabled, bool autoDraft, bool hasDraft)
+        {
+            if (manual) return null;
+            if (!enabled || !autoDraft) return "Automatic caravan drafts disabled.";
+            return hasDraft ? "Existing draft left unchanged." : null;
+        }
+
+        internal static bool VisibleProfit(float cost, int quote) =>
+            cost > 0 && quote > cost && System.Math.Round(cost) > 0 && System.Math.Round(cost) < quote * 0.95f;
+
         private static readonly object CraftingMaterialLock = new object();
         private static HashSet<ItemObject>? CraftingMaterialItems;
 

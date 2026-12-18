@@ -1,11 +1,8 @@
 using System;
 using System.Linq;
-using System.Reflection;
-using System.Text;
 using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Inventory;
-using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.ViewModelCollection.Inventory;
 using TaleWorlds.Core;
@@ -16,52 +13,116 @@ namespace TradeOptimizer
 {
     public static class TradingPatches
     {
-        public static SPInventoryVM? ActiveInventoryVM { get; private set; }
+        private static SPInventoryVM? _pendingCaravan;
+        private static WeakReference<InventoryLogic>? _handledCaravan;
 
         public static void OnSPInventoryVMConstructed(SPInventoryVM __instance)
         {
-            ActiveInventoryVM = __instance;
+            // Settlement planning also constructs simulated VMs. Only queue the
+            // caravan belonging to the current live trade screen.
+            var logic = __instance.GetInventoryLogic();
+            if (logic?.OtherParty?.MobileParty?.IsCaravan == true && logic.IsTrading &&
+                !(_handledCaravan != null && _handledCaravan.TryGetTarget(out var handled) && handled == logic))
+                _pendingCaravan = __instance;
         }
 
         [HarmonyPatch(typeof(SPInventoryVM), "OnFinalize")]
         [HarmonyPostfix]
-        public static void OnFinalizePostfix()
+        public static void OnFinalizePostfix(SPInventoryVM __instance)
         {
-            ActiveInventoryVM = null;
+            if (_pendingCaravan == __instance) _pendingCaravan = null;
         }
 
-        public static void ManualTrigger()
+        internal static void ClearPendingCaravan()
         {
-            if (ActiveInventoryVM == null) return;
+            _pendingCaravan = null;
+            _handledCaravan = null;
+        }
+
+        internal static void ProcessPendingCaravan()
+        {
+            var vm = _pendingCaravan;
+            if (vm == null) return;
+            _pendingCaravan = null;
+            RunScreenTrade(vm, automatic: true);
+        }
+
+        public static void ManualTrigger(SPInventoryVM vm)
+        {
+            if (_pendingCaravan == vm) _pendingCaravan = null;
+            RunScreenTrade(vm, automatic: false);
+        }
+
+        private static void RunScreenTrade(SPInventoryVM vm, bool automatic)
+        {
+            string tag = automatic ? "[Caravan Auto]" : "[Manual Trade]";
+            TradingEngine.WriteLog($"{tag} Triggered");
+            void Skip(string reason)
+            {
+                TradingEngine.WriteLog($"{tag} Skipped: {reason}");
+                if (!automatic) InformationManager.DisplayMessage(new InformationMessage($"[TradeOptimizer] {reason}"));
+            }
+
             try
             {
+                var logic = vm.GetInventoryLogic();
+                if (logic == null || !logic.IsTrading || MobileParty.MainParty == null ||
+                    !(GameStateManager.Current?.ActiveState is TaleWorlds.CampaignSystem.GameState.InventoryState screen) ||
+                    screen.InventoryLogic != logic || screen.InventoryMode != global::Helpers.InventoryScreenHelper.InventoryMode.Trade)
+                {
+                    Skip("Open a settlement or caravan trade screen first.");
+                    return;
+                }
+
+                bool caravan = logic.OtherParty?.MobileParty?.IsCaravan == true;
+                var settlement = caravan ? null : logic.CurrentSettlementComponent?.Settlement;
+                if ((!caravan && settlement == null) || (automatic && !caravan))
+                {
+                    Skip("Unsupported trader.");
+                    return;
+                }
                 var settings = Settings.Instance;
                 if (settings == null)
                 {
+                    Skip("Settings unavailable.");
                     return;
+                }
+                bool tier1 = PricingService.HasTier1Perks();
+                bool tier2 = PricingService.HasTier2Perks();
+                TradingEngine.WriteLog($"{tag} trader={logic.OtherParty?.Name}, caravan={caravan}, Tier1={tier1}, Tier2={tier2}, pricing={settings.PricingReference}, stance={settings.Stance}, simulation={settings.SimulationMode}, pendingDebt={logic.TransactionDebt}d");
+                if (caravan)
+                {
+                    _handledCaravan = new WeakReference<InventoryLogic>(logic);
+                    var rows = vm.LeftItemListVM;
+                    int colored = rows.Count(row => row.ProfitType != 0);
+                    int comparisons = rows.Count(row => row.ItemRosterElement.EquipmentElement.Item?.ItemCategory is { } category
+                        && logic.GetAveragePriceFactorItemCategory(category) > 0);
+                    TradingEngine.WriteLog($"[Caravan] settlement={logic.CurrentSettlementComponent?.Settlement?.Name?.ToString() ?? "none"}, merchantRows={rows.Count}, colored={colored}, categoryAverages={comparisons}, gold={logic.InventoryListener.GetGold()}d");
+                    string? block = TradeCandidatePolicy.CaravanDraftBlock(!automatic, settings.ModEnabled,
+                        settings.AutoDraftCaravanTrade, logic.GetBoughtItems().Count != 0 || logic.GetSoldItems().Count != 0);
+                    if (block != null)
+                    {
+                        Skip(block);
+                        return;
+                    }
+                    if (settings.PricingReference == PricingReferenceMode.PerkBased)
+                        TradingEngine.WriteLog($"[Caravan] Tier 1 cost available={tier1 && settings.CostBasis != CostBasisMode.Never}, live Tier 2 comparison={tier2 && comparisons > 0}");
                 }
 
                 float elapsedDays = Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow;
-                if (settings != null && elapsedDays < settings.InitialSettlementDaysDelay)
+                if (elapsedDays < settings.InitialSettlementDaysDelay)
                 {
-                    InformationManager.DisplayMessage(new InformationMessage(
-                        $"[TradeOptimizer] Manual trade disabled during economy settling period (Day {elapsedDays:F1}/{settings.InitialSettlementDaysDelay})"
-                    ));
+                    Skip($"Economy settling period (day {elapsedDays:F1}/{settings.InitialSettlementDaysDelay}).");
                     return;
                 }
-
-                var logic = ActiveInventoryVM.GetInventoryLogic();
-                var settlement = logic?.CurrentSettlementComponent?.Settlement;
-                if (logic == null || settlement == null || MobileParty.MainParty == null)
+                if (!TradeCandidatePolicy.AllowsMarket(settlement?.IsVillage == true, caravan, tier1, tier2, settings.PricingReference))
                 {
-                    InformationManager.DisplayMessage(new InformationMessage(
-                        "[TradeOptimizer] Manual trade requires an active settlement inventory context."
-                    ));
+                    Skip("Village and caravan trades require a Trade pricing perk in Perk-Based mode.");
                     return;
                 }
 
                 var lockKeys = InventoryLockHelper.GetCurrentLockKeys();
-                var sellableItems = ActiveInventoryVM.RightItemListVM?
+                var sellableItems = vm.RightItemListVM?
                     .Where(item => item?.ItemRosterElement.EquipmentElement.Item != null)
                     .Select(item => new SellableItem(
                         item.ItemRosterElement.EquipmentElement,
@@ -70,11 +131,13 @@ namespace TradeOptimizer
                 var tradeContext = TradeContextFactory.Create(MobileParty.MainParty, settlement, logic, sellableItems);
 
                 int initialGold = Hero.MainHero?.Gold ?? 0;
-                var report = TradingEngine.RunOptimization(ActiveInventoryVM, isSellPhase: true, isBuyPhase: true, tradeContext);
+                var report = TradingEngine.RunOptimization(vm, isSellPhase: true, isBuyPhase: true, tradeContext);
                 
                 int finalGold = Hero.MainHero?.Gold ?? 0;
                 string traderName = logic.OtherParty?.Name?.ToString() ?? "Trader";
                 
+                TradingEngine.WriteLog($"{tag} {(settings.SimulationMode ? "Preview" : "Draft")} complete: sold={report.SoldItems.Sum(x => x.Count)}, bought={report.BoughtItems.Sum(x => x.Count)}, pendingDebt={logic.TransactionDebt}d");
+
                 // Show TLDR in-game
                 PrintTradeReport(finalGold, initialGold, report, traderName);
                 
@@ -84,10 +147,11 @@ namespace TradeOptimizer
                     PrintCargoStatus(isSim);
                 
                 // Refresh values on UI
-                ActiveInventoryVM.RefreshValues();
+                vm.RefreshValues();
             }
             catch (Exception ex)
             {
+                TradingEngine.WriteLog($"{tag} Failed: {ex}");
                 InformationManager.DisplayMessage(new InformationMessage($"Trade Optimizer Error: {ex.Message}"));
             }
         }
