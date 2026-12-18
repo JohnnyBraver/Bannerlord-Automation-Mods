@@ -6,6 +6,7 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Changed
 
+- **Perk-Based pricing** uses the game's merchant category average across other towns with either second Trade perk. Always Local selections return to Perk-Based. Always Global remains available.
 - **Balanced trading** can sell cargo to make room for a better buy. The new Swap Opportunity Cost slider replaces the toggle and defaults to 50%. A purchase with 20d of expected profit can give up at most 10d by selling early. Set it to 0 to disable swaps. Max Profit never forces a swap.
 - **Preserve XP** replaces XP Farm and is the default for new settings. Existing Profit selections stay on Profit. Buying a few matching units cannot make the rest of a stack eligible for Trade XP.
 - With either first Trade perk, Preserve XP can sell purchased units from a mixed stack separately, then reassess the remainder during the same automatic visit. Manual trading and dry runs stop at the purchased quantity. Before Tier 1, all loot modes use Profit rules. The explicit Always cost basis override still applies.
@@ -13,7 +14,9 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 ### Added
 
 - **Price Crush Budget** defaults to 0 (off). With Tier 1 and Preserve XP, a town already offering a Good Buy can buy unreserved goods from a fully untracked stack. The optimizer buys them back in the second transaction before ordinary purchases. The budget limits the net cost per visit. Buy caps include repurchases. Earning Trade XP still requires a later profitable sale.
-- **Sell Surplus Food** is optional in Balanced with Tier 1. Its relaxed threshold defaults to market price above 100 units per food type. Preserve XP can sell the purchased portion of mixed food at break-even or better. Core reservations still apply.
+- **Aggressive** keeps the regular buy limit near capacity and allows the same optional swaps as Balanced. With Tier 1 and a Price Crush Budget, it can sell purchased units in a Good Buy town while each quote exceeds purchase cost, buy them back and keep buying. This can earn XP sooner at the cost of the spread. The ordinary sell threshold still applies outside price crush. Balanced remains the default.
+- **Rumor Weight** defaults to 25%. Before Tier 2, Perk-Based can rank eligible buys using visible resale rumors. Set 0% to ignore them or 100% for rumor-only ranking estimates where available. Purchase costs and eligibility stay unchanged.
+- **Sell Surplus Food** is optional in Balanced and Aggressive with Tier 1. Its relaxed threshold defaults to market price above 100 units per food type. Preserve XP can sell the purchased portion of mixed food at break-even or better. Core reservations still apply.
 - Reports show confirmed swaps, split sales and price crush costs. Inventory logs distinguish tracked purchases from untracked stock, which can include loot, gifts and production.
 
 ### Fixed

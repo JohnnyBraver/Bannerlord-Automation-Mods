@@ -9,8 +9,7 @@ namespace TradeOptimizer
     public enum PricingReferenceMode
     {
         PerkBased,
-        AlwaysGlobal,
-        AlwaysLocal
+        AlwaysGlobal
     }
 
     public class PricingReferenceModeOption
@@ -39,7 +38,8 @@ namespace TradeOptimizer
     public enum TradingStance
     {
         Balanced,
-        MaxProfit
+        MaxProfit,
+        Aggressive
     }
 
     public class TradingStanceOption
@@ -150,8 +150,7 @@ namespace TradeOptimizer
         private static readonly IReadOnlyList<PricingReferenceModeOption> PricingReferenceModeOptions = new List<PricingReferenceModeOption>
         {
             new PricingReferenceModeOption("Perk-Based (Vanilla-like)", PricingReferenceMode.PerkBased),
-            new PricingReferenceModeOption("Always Global (Cheat/Sandbox)", PricingReferenceMode.AlwaysGlobal),
-            new PricingReferenceModeOption("Always Local (Tooltips & Rumors)", PricingReferenceMode.AlwaysLocal)
+            new PricingReferenceModeOption("Always Global (Cheat/Sandbox)", PricingReferenceMode.AlwaysGlobal)
         };
 
         private static readonly IReadOnlyList<CostBasisModeOption> CostBasisModeOptions = new List<CostBasisModeOption>
@@ -164,7 +163,8 @@ namespace TradeOptimizer
         private static readonly IReadOnlyList<TradingStanceOption> TradingStanceOptions = new List<TradingStanceOption>
         {
             new TradingStanceOption("Balanced", TradingStance.Balanced),
-            new TradingStanceOption("Max Profit", TradingStance.MaxProfit)
+            new TradingStanceOption("Max Profit", TradingStance.MaxProfit),
+            new TradingStanceOption("Aggressive", TradingStance.Aggressive)
         };
 
         private static readonly IReadOnlyList<LootHandlingModeOption> LootHandlingModeOptions = new List<LootHandlingModeOption>
@@ -229,11 +229,27 @@ namespace TradeOptimizer
         [SettingPropertyGroup("General", GroupOrder = 0)]
         public int InitialSettlementDaysDelay { get; set; } = 50;
 
+        private Dropdown<PricingReferenceModeOption> _pricing = new Dropdown<PricingReferenceModeOption>(PricingReferenceModeOptions, 0);
+
         [SettingPropertyDropdown("Pricing Reference Mode", RequireRestart = false,
-            HintText = "Perk-Based: scales with perks. Always Global: uses global average. Always Local: uses only visible price indicators and trade rumors, without requiring a perk.", Order = 1)]
+            HintText = "Perk-Based uses the merchant category benchmark from other towns with either second Trade perk. Always Global uses the all-town item average regardless of perks.", Order = 1)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
-        public Dropdown<PricingReferenceModeOption> PricingReferenceDropdown { get; set; } =
-            new Dropdown<PricingReferenceModeOption>(PricingReferenceModeOptions, 0);
+        public Dropdown<PricingReferenceModeOption> PricingReferenceDropdown
+        {
+            get
+            {
+                // MCM persists a numeric index. Retired Local (2) falls back to Perk-Based.
+                if (_pricing.SelectedIndex < 0 || _pricing.SelectedIndex >= PricingReferenceModeOptions.Count)
+                    _pricing.SelectedIndex = 0;
+                return _pricing;
+            }
+            set => _pricing = value;
+        }
+
+        [SettingPropertyInteger("Rumor Weight (%)", 0, 100, RequireRestart = false,
+            HintText = "Before Tier 2 in Perk-Based, rank eligible buys using visible resale rumors. 0 ignores them. 100 uses only the freshness-weighted rumor estimate when available. Never changes thresholds or purchase costs.", Order = 12)]
+        [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
+        public int RumorWeightPercent { get; set; } = 25;
 
         [SettingPropertyDropdown("Cost Basis Mode", RequireRestart = false,
             HintText = "Perk-Based uses tracked purchase cost after the first Trade perk. Always uses it even before that perk. Select Never to use only market references. Missing costs fall back to market prices.", Order = 2)]
@@ -242,7 +258,7 @@ namespace TradeOptimizer
             new Dropdown<CostBasisModeOption>(CostBasisModeOptions, 0);
 
         [SettingPropertyDropdown("Trading Stance", RequireRestart = false,
-            HintText = "Balanced can swap cargo for a better trade when full, subject to Good Buy and cargo rules. Max Profit holds cheap items and never forces swaps.", Order = 3)]
+            HintText = "Balanced becomes selective near capacity. Max Profit holds cheap items and never swaps. Aggressive uses the normal buy threshold up to capacity, allows swaps and prioritizes qualifying profitable Tier 1 sales even in cheap markets. More turnover can cost future profit.", Order = 3)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public Dropdown<TradingStanceOption> TradingStanceDropdown { get; set; } =
             new Dropdown<TradingStanceOption>(TradingStanceOptions, 0);
@@ -275,7 +291,7 @@ namespace TradeOptimizer
 
         private float _goodBuyThreshold = 0.50f;
         [SettingPropertyFloatingInteger("Good Buy Threshold", 0.10f, 0.80f, "#0.00", RequireRestart = false,
-            HintText = "Only buy items priced at or below this fraction of their average price once usable cargo capacity is >= Cargo Limit Threshold. Default: 0.50.", Order = 7)]
+            HintText = "Balanced applies this tighter buy limit at the Cargo Limit Threshold. All stances use it for price crush. Default: 0.50.", Order = 7)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public float GoodBuyThreshold
         {
@@ -285,7 +301,7 @@ namespace TradeOptimizer
 
         private float _goodSellThreshold = 2.00f;
         [SettingPropertyFloatingInteger("Good Sell Threshold", 1.50f, 3.00f, "#0.00", RequireRestart = false,
-            HintText = "Force sell conflict items if current price is at or above this multiplier of their average price/cost basis under Balanced stance. Default: 2.00.", Order = 8)]
+            HintText = "Balanced and Aggressive allow qualifying sales at this multiplier even in a buy market. Aggressive also allows qualifying Tier 1 sales above purchase cost. Default: 2.00.", Order = 8)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public float GoodSellThreshold
         {
@@ -295,7 +311,7 @@ namespace TradeOptimizer
 
         private float _cargoLimitThreshold = 0.75f;
         [SettingPropertyFloatingInteger("Cargo Limit Threshold", 0.10f, 0.90f, "#0.00", RequireRestart = false,
-            HintText = "The usable capacity threshold at which Balanced stance starts restricting buying and liquidating conflict items. Default: 0.75.", Order = 9)]
+            HintText = "Balanced restricts buys above this fullness. Balanced and Aggressive allow qualifying sales in cheap markets at or above this fullness. Default: 0.75.", Order = 9)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public float CargoLimitThreshold
         {
@@ -304,19 +320,19 @@ namespace TradeOptimizer
         }
 
         [SettingPropertyInteger("Swap Opportunity Cost (%)", 0, 100, RequireRestart = false,
-            HintText = "Balanced only. Maximum share of a new buy's estimated profit you can give up by selling cargo early. At 50%, a 20d gain allows up to 10d forgone. 0 disables swaps. A swap must still improve profit and profit per weight.", Order = 10)]
+            HintText = "Balanced and Aggressive. Maximum share of a new buy's estimated profit you can give up by selling cargo early. At 50%, a 20d gain allows up to 10d forgone. 0 disables swaps. A swap must still improve profit and profit per weight.", Order = 10)]
         [SettingPropertyGroup("Price Margins", GroupOrder = 1)]
         public int SwapOpportunityCostPercent { get; set; } = 50;
 
-        public bool EnableMarginSwapping => Stance == TradingStance.Balanced && SwapOpportunityCostPercent > 0;
+        public bool EnableMarginSwapping => Stance != TradingStance.MaxProfit && SwapOpportunityCostPercent > 0;
 
         [SettingPropertyInteger("Price Crush Budget (denars)", 0, 5000, RequireRestart = false,
-            HintText = "0 disables. With Preserve XP and Tier 1, automatically sell and rebuy fully untracked goods at a town already offering a Good Buy. Limits net cost per visit. Rebuys count toward buy caps. XP requires a later profitable sale.", Order = 14)]
+            HintText = "0 disables. Tier 1, Good Buy towns only. Preserve XP can rebuy untracked goods. Aggressive can also sell tracked units above purchase cost, ignoring the sell threshold, then rebuy and keep shopping. The spread can exceed the profit. Limits net cost per visit. Buy caps apply.", Order = 14)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 2)]
         public int PriceCrushBudget { get; set; } = 0;
 
         [SettingPropertyBool("Sell Surplus Food", RequireRestart = false,
-            HintText = "Balanced with a first Trade perk can sell excess untracked food at a lower threshold. Preserve XP also allows sales down to purchase cost on mixed stacks. Automatic trade only. Core reservations still apply.", Order = 11)]
+            HintText = "Balanced and Aggressive with a first Trade perk can sell excess untracked food at a lower threshold. Preserve XP also allows sales down to purchase cost on mixed stacks. Automatic trade only. Core reservations still apply.", Order = 11)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 2)]
         public bool SellSurplusFood { get; set; }
 

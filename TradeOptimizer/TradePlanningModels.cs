@@ -123,27 +123,26 @@ namespace TradeOptimizer
         private TradeMarketSnapshot(
             IReadOnlyList<TradeMarketStack> playerStacks,
             IReadOnlyList<TradeMarketStack> merchantStacks,
-            IReadOnlyDictionary<string, float> buyReferencePrices,
-            IReadOnlyDictionary<string, float> sellReferencePrices)
+            IReadOnlyDictionary<string, float> buyReferencePrices)
         {
             PlayerStacks = playerStacks;
             MerchantStacks = merchantStacks;
             BuyReferencePrices = buyReferencePrices;
-            SellReferencePrices = sellReferencePrices;
         }
 
         public IReadOnlyList<TradeMarketStack> PlayerStacks { get; }
         public IReadOnlyList<TradeMarketStack> MerchantStacks { get; }
         public IReadOnlyDictionary<string, float> BuyReferencePrices { get; }
-        public IReadOnlyDictionary<string, float> SellReferencePrices { get; }
 
         public static TradeMarketSnapshot Capture(SPInventoryVM vm, InventoryLogic? logic)
         {
             var playerStacks = new List<TradeMarketStack>();
             var merchantStacks = new List<TradeMarketStack>();
             var buyReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
-            var sellReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
 
+            // Tier 1 enables purchase bookkeeping. SPItemVM refreshes on every draft,
+            // but GetProjectedProfit ignores quantity until the exchange commits.
+            // Only a successful history lookup can distinguish zero from unknown.
             bool canInspect = PricingService.HasTier1Perks();
             if (vm.RightItemListVM != null)
             {
@@ -179,7 +178,6 @@ namespace TradeOptimizer
                         0f,
                         isSelling: false);
 
-                    sellReferencePrices[key] = sellReference;
                     buyReferencePrices[key] = buyReference;
                     playerStacks.Add(new TradeMarketStack(
                         item,
@@ -216,7 +214,6 @@ namespace TradeOptimizer
                         buyReferencePrices[key] = buyReference;
                     }
 
-                    sellReferencePrices.TryGetValue(key, out float sellReference);
                     merchantStacks.Add(new TradeMarketStack(
                         item,
                         item.ItemRosterElement,
@@ -225,11 +222,11 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        sellReference));
+                        sellReferencePrice: 0f));
                 }
             }
 
-            return new TradeMarketSnapshot(playerStacks, merchantStacks, buyReferencePrices, sellReferencePrices);
+            return new TradeMarketSnapshot(playerStacks, merchantStacks, buyReferencePrices);
         }
 
         public float GetBuyReferencePrice(string identityKey)
@@ -237,10 +234,6 @@ namespace TradeOptimizer
             return BuyReferencePrices.TryGetValue(identityKey, out float price) ? price : 0f;
         }
 
-        public float GetSellReferencePrice(string identityKey)
-        {
-            return SellReferencePrices.TryGetValue(identityKey, out float price) ? price : 0f;
-        }
     }
 
     internal sealed class TradeSimulationState

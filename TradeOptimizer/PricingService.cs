@@ -2,6 +2,7 @@ using System;
 using SettlementAutomationCore.Transactions;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Inventory;
+using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 
 namespace TradeOptimizer
@@ -59,34 +60,45 @@ namespace TradeOptimizer
             {
                 return GetWorldAveragePrice(eqElement);
             }
-            if (refMode == PricingReferenceMode.AlwaysLocal)
+            // Tier 2 is independent of Tier 1. Separate cache entries allow a perk
+            // acquired mid-day to take effect without revaluing ordinary fills.
+            bool merchantPerk = HasTier2Perks();
+            return GetMarketReference(logic, eqElement, refMode, merchantPerk,
+                () => merchantPerk ? MerchantReference(logic, eqElement) : GetLocalCategoryAveragePrice(logic, eqElement));
+        }
+
+        private static float MerchantReference(InventoryLogic? logic, EquipmentElement element)
+        {
+            // SPItemVM reads InventoryLogic's category mean excluding the local town.
+            // Cloned sessions may lack that table or be opened outside a settlement.
+            var settlement = logic?.CurrentSettlementComponent?.Settlement ?? Settlement.CurrentSettlement;
+            var town = settlement?.Village?.Bound?.Town ?? settlement?.Town ?? MarketPriceQueries.GetReferenceTown(logic);
+            if (town == null) return 0;
+            var category = element.Item.ItemCategory;
+            float factor = settlement == Settlement.CurrentSettlement
+                ? logic?.GetAveragePriceFactorItemCategory(category) ?? -99f : -99f;
+            if (factor <= 0)
             {
-                if (logic == null) return 0f;
-                return GetMarketReference(logic, eqElement, refMode, isSelling, () =>
+                float sum = 0;
+                int count = 0;
+                foreach (var other in Town.AllTowns)
                 {
-                    var reference = isSelling
-                        ? PlayerMarketPricing.GetSellReference(logic, eqElement, PlayerPricingMode.PerkBased)
-                        : PlayerMarketPricing.GetBuyReference(logic, eqElement, PlayerPricingMode.PerkBased);
-                    double bound = (isSelling ? reference?.Maximum : reference?.Minimum) ?? 0;
-                    return bound > 0 && bound <= float.MaxValue ? (float)bound : 0f;
-                });
+                    if (other == town) continue;
+                    sum += other.MarketData.GetPriceFactor(category);
+                    count++;
+                }
+                if (count == 0) return 0;
+                factor = sum / count;
             }
-
-            // PerkBased Pricing Reference Fallback
-            bool hasTier1 = HasTier1Perks();
-            bool hasTier2 = HasTier2Perks();
-
-            if (hasTier1 && hasTier2)
-            {
-                return GetWorldAveragePrice(eqElement);
-            }
-            // Legacy local pricing uses the same sell-side benchmark for buys and sells.
-            return GetMarketReference(logic, eqElement, PricingReferenceMode.PerkBased, true,
-                () => GetLocalCategoryAveragePrice(logic, eqElement));
+            // Convert the factor to neutral buy denars without rounding each town's
+            // quote (especially important for grain). Actual transfers use live prices.
+            float penalty = Campaign.Current.Models.TradeItemPriceFactorModel.GetTradePenalty(
+                element.Item, null, null, false, 0, 0, 0);
+            return element.ItemValue * factor * (1f + penalty);
         }
 
         private static float GetMarketReference(InventoryLogic? logic, EquipmentElement element,
-            PricingReferenceMode mode, bool isSelling, Func<float> calculate)
+            PricingReferenceMode mode, bool merchantPerk, Func<float> calculate)
         {
             var campaign = Campaign.Current;
             // Cloned InventoryLogic instances used for planning can lack a direct
@@ -94,12 +106,13 @@ namespace TradeOptimizer
             // trade-bound town (or nearest town). Use that same resolved market as
             // the cache key so re-entry pricing doesn't bypass the cache.
             var market = logic?.CurrentSettlementComponent?.Settlement
+                ?? (merchantPerk ? Settlement.CurrentSettlement : null)
                 ?? MarketPriceQueries.GetReferenceTown(logic)?.Settlement;
             if (campaign == null || (market == null && mode != PricingReferenceMode.AlwaysGlobal)) return calculate();
 
             // A second visit on the same campaign day should not revalue the market based on our own fills.
             return MarketReferences.GetOrAdd(campaign, (int)Math.Floor(CampaignTime.Now.ToDays),
-                (market?.StringId ?? "", TradingEngine.GetTradeIdentityKey(element), mode, isSelling), calculate);
+                (market?.StringId ?? "", TradingEngine.GetTradeIdentityKey(element), mode, merchantPerk), calculate);
         }
 
         public static void ClearCache() => MarketReferences.Clear();
@@ -116,6 +129,9 @@ namespace TradeOptimizer
             var town = MarketPriceQueries.GetReferenceTown(logic);
             if (town != null)
             {
+                // TownHelpers compares this item to all towns, even inside the neutral
+                // band where ItemMenuVM hides the percentage. The quote below is the
+                // player's sell price and includes a different spread from a buy.
                 float deviationRatio = MarketPriceQueries.GetTownPriceDeviation(town, eqElement);
                 int currentItemPrice = logic != null ? logic.GetItemPrice(eqElement, false) : 0;
                 if (currentItemPrice > 0 && Math.Abs(1f + deviationRatio) > 0.01f)

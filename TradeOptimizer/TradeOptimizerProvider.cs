@@ -208,11 +208,12 @@ namespace TradeOptimizer
             public bool IsSale { get; }
         }
 
-        private static IEnumerable<RoundTripQuote> PlanRoundTrips(TradeContext context, IReadOnlyList<TradeAction> splitSales)
+        private static IEnumerable<RoundTripQuote> PlanRoundTrips(TradeContext context)
         {
             var settings = Settings.Instance;
             if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement ||
-                settings.PriceCrushBudget <= 0 || !settings.ShouldSplitTransactions || !context.Settlement.IsTown ||
+                settings.PriceCrushBudget <= 0 || !context.Settlement.IsTown || !PricingService.HasTier1Perks() ||
+                (settings.LootHandling != LootHandlingMode.PreserveXp && settings.Stance != TradingStance.Aggressive) ||
                 Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay ||
                 (context.EnforceCargoLimit && context.NeedsToSellCargo)) yield break;
 
@@ -224,7 +225,6 @@ namespace TradeOptimizer
                 var element = stack.EquipmentElement;
                 var item = element.Item;
                 if (item == null || stack.Amount <= 0 || element.ItemModifier != null || item.IsAnimal || item.IsMountable ||
-                    splitSales.Any(s => s.EquipmentElement.Item == item) ||
                     !merchant.Any(m => m.Amount > 0 && m.EquipmentElement.Equals(element)) ||
                     !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode, settings.LivestockTradingMode,
                         settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true) ||
@@ -233,22 +233,35 @@ namespace TradeOptimizer
 
                 int quantity = context.SellableItems.FirstOrDefault(s => s.Matches(element))?.AvailableQuantity ?? 0;
                 if (quantity <= 0 || quantity > stack.Amount ||
-                    !MarketPriceQueries.TryGetPurchaseHistory(stack, out int count, out _, TradingEngine.WriteLog) || count != 0)
+                    !MarketPriceQueries.TryGetPurchaseHistory(stack, out int count, out float cost, TradingEngine.WriteLog))
                     continue;
+                // Stop at the ledger boundary even on a mixed stack.
+                bool tracked = count > 0;
+                if (tracked)
+                {
+                    if (settings.Stance != TradingStance.Aggressive || cost <= 0) continue;
+                    quantity = Math.Min(quantity, count);
+                }
+                else if (settings.LootHandling != LootHandlingMode.PreserveXp) continue;
                 float reference = PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
                 int price = context.Logic.GetItemPrice(element, true);
                 float limit = reference * Math.Min(settings.GoodBuyThreshold, settings.BuyPriceThresholdFactor);
                 if (price <= 0 || price > limit || price >= reference) continue;
-                if ((settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Count)
-                    && (settings.BuyCountCapMode == BuyCapMode.PerVisit ? quantity : stack.Amount) > settings.MaxStackSizeToBuy)
-                    continue;
-
-                var quote = RoundTripQuote.Estimate(context, element, quantity);
-                if (quote == null || quote.PeakBuyPrice > limit || quote.NetCost < 0 || quote.NetCost > budget ||
-                    quote.NetCost >= reference * quantity - quote.Cost) continue;
-                if ((settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Value)
-                    && (settings.BuyValueCapMode == BuyCapMode.PerVisit ? quote.Cost : (long)stack.Amount * price) > settings.MaxStackValueToBuy)
-                    continue;
+                if (settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Count)
+                {
+                    if (tracked && settings.BuyCountCapMode == BuyCapMode.PerVisit)
+                        quantity = Math.Min(quantity, settings.MaxStackSizeToBuy);
+                    if ((settings.BuyCountCapMode == BuyCapMode.PerVisit ? quantity : stack.Amount) > settings.MaxStackSizeToBuy)
+                        continue;
+                }
+                int valueLimit = int.MaxValue;
+                if (settings.BuyCapPolicy == BuyCapPolicy.Both || settings.BuyCapPolicy == BuyCapPolicy.Value)
+                {
+                    if (settings.BuyValueCapMode == BuyCapMode.PerVisit) valueLimit = settings.MaxStackValueToBuy;
+                    else if ((long)stack.Amount * price > settings.MaxStackValueToBuy) continue;
+                }
+                var quote = RoundTripQuote.Estimate(context, element, quantity, tracked ? cost : null, budget, valueLimit, limit);
+                if (quote == null || (!tracked && quote.NetCost >= reference * quantity - quote.Cost)) continue;
                 candidates.Add(quote);
             }
 
@@ -257,7 +270,7 @@ namespace TradeOptimizer
                 if (quote.NetCost > budget) continue;
                 budget -= quote.NetCost;
                 if (settings.SimulationMode)
-                    TradingEngine.WriteLog($"[Price Crush preview] {quote.Quantity}x {quote.Element.Item.Name}: sell {quote.Revenue}d, rebuy {quote.Cost}d, cost {quote.NetCost}d");
+                    TradingEngine.WriteLog($"[Price Crush preview] {quote.Quantity}x {quote.Element.Item.Name}: sell {quote.Revenue}d, rebuy {quote.Cost}d, cost {quote.NetCost}d{quote.ProfitNote}");
                 else yield return quote;
             }
         }
@@ -265,12 +278,16 @@ namespace TradeOptimizer
         public TradeSequence? PlanSequence(TradeContext context)
         {
             var splits = Analyze(context, true, Array.Empty<TradeAction>(), Array.Empty<RoundTripQuote>());
-            var quotes = PlanRoundTrips(context, splits.Actions).ToList();
+            var quotes = PlanRoundTrips(context).ToList();
             if (splits.Actions.Count == 0 && quotes.Count == 0) return null;
 
             TradeSequence MakeSequence(IReadOnlyList<RoundTripQuote> selected)
             {
-                var sales = new TradeProposal(new List<TradeAction>(splits.Actions));
+                // A profitable partial round trip replaces a split for this item.
+                // Keep the original splits intact for Core's failed-staging fallback.
+                var remainingSplits = splits.Actions.Where(a => !selected.Any(q =>
+                    q.Element.Equals(a.EquipmentElement))).ToList();
+                var sales = new TradeProposal(new List<TradeAction>(remainingSplits));
                 var buys = new TradeProposal(new List<TradeAction>());
                 foreach (var q in selected)
                 {
@@ -279,7 +296,7 @@ namespace TradeOptimizer
                 }
                 sales.OnConfirmed = (sold, _) =>
                 {
-                    foreach (var (stack, gold) in sold.Where(f => splits.Actions.Any(a => a.EquipmentElement.Equals(f.Stack.EquipmentElement))))
+                    foreach (var (stack, gold) in sold.Where(f => remainingSplits.Any(a => a.EquipmentElement.Equals(f.Stack.EquipmentElement))))
                         TradingEngine.WriteLog($"[Split sale confirmed] {context.Settlement.Name}: {stack.Amount}x {stack.EquipmentElement.Item.Name} for {gold}d");
                 };
                 buys.OnConfirmed = (_, bought) =>
@@ -288,10 +305,10 @@ namespace TradeOptimizer
                     {
                         if (!bought.Any(f => f.Stack.EquipmentElement.Equals(q.Element) && f.Stack.Amount >= q.Quantity))
                             continue;
-                        ReportCrush($"[Price Crush] {context.Settlement.Name}: sold {q.Quantity}x {q.Element.Item.Name} for {q.Revenue}d, rebought for {q.Cost}d. Net cost {q.NetCost}d.");
+                        ReportCrush($"[Price Crush] {context.Settlement.Name}: sold {q.Quantity}x {q.Element.Item.Name} for {q.Revenue}d, rebought for {q.Cost}d. Net cost {q.NetCost}d.{q.ProfitNote}");
                     }
                 };
-                return new TradeSequence(new[] { sales, buys }, next => Analyze(next, false, splits.Actions, selected));
+                return new TradeSequence(new[] { sales, buys }, next => Analyze(next, false, remainingSplits, selected));
             }
 
             var sequence = MakeSequence(quotes);

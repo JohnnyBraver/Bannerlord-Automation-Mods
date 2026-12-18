@@ -112,11 +112,45 @@ namespace TradeOptimizer.Tests
             Assert.Contains("visit=520", decision.Details);
         }
 
+        [Theory]
+        [InlineData(TradingStance.Aggressive, 3, 2, 11, true)]
+        [InlineData(TradingStance.Aggressive, 3, 3, 11, false)]
+        [InlineData(TradingStance.Aggressive, null, 0, 11, false)]
+        [InlineData(TradingStance.Aggressive, 3, 0, 10, false)]
+        [InlineData(TradingStance.Balanced, 3, 0, 11, false)]
+        [InlineData(TradingStance.MaxProfit, 3, 0, 11, false)]
+        public void SalePriorityRequiresRemainingProfitablePurchases(TradingStance stance, int? bought, int sold, int quote, bool expected)
+        {
+            Assert.Equal(expected, TradeCandidatePolicy.PrioritizeProfitableSale(stance, bought, sold, 10, quote));
+        }
+
         [Fact]
-        public void Evaluate_MarginSwapRequiresExplicitBetterSwapCandidate()
+        public void AggressiveKeepsNormalBuyLimitAndProtectionsNearCapacity()
         {
             var input = ViableInput();
+            input.CargoFullness = 0.95f;
+            input.CurrentPrice = 75;
             input.Stance = TradingStance.Balanced;
+            Assert.Equal(TradeBlockReason.CargoNearLimit, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.Stance = TradingStance.Aggressive;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.CurrentPrice = 81;
+            Assert.Equal(TradeBlockReason.PriceThreshold, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.CurrentPrice = 75;
+            input.CurrentBalance = 74;
+            Assert.Equal(TradeBlockReason.BudgetProtection, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.CurrentBalance = 75;
+            input.SoldInSameStop = true;
+            Assert.Equal(TradeBlockReason.SameStopExclusion, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
+        [Theory]
+        [InlineData(TradingStance.Balanced)]
+        [InlineData(TradingStance.Aggressive)]
+        public void Evaluate_MarginSwapRequiresExplicitBetterSwapCandidate(TradingStance stance)
+        {
+            var input = ViableInput();
+            input.Stance = stance;
             input.SwapFreedCargo = 2f;
             input.MarginSwappingEnabled = true;
             input.FreeCargo = 0.1f;
@@ -129,6 +163,20 @@ namespace TradeOptimizer.Tests
 
             Assert.True(decision.Accepted);
             Assert.True(decision.RequiresSwap);
+        }
+
+        [Fact]
+        public void AggressiveCanAddToARebuyUntilTheVisitCap()
+        {
+            var input = ViableInput();
+            input.Stance = TradingStance.Aggressive;
+            input.PriorRebuyCount = 2;
+            input.BuyCapPolicy = BuyCapPolicy.Count;
+            input.BuyCountCapMode = BuyCapMode.PerVisit;
+            input.MaxStackSizeToBuy = 3;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.BoughtSoFar = 1;
+            Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
         }
 
         private static TradeBuyCandidateInput ViableInput()

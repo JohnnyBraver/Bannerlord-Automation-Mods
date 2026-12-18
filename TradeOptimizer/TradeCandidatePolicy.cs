@@ -101,6 +101,13 @@ namespace TradeOptimizer
             return referencePrice > 0f && currentPrice >= referencePrice * sellPriceThresholdFactor;
         }
 
+        internal static bool PrioritizeProfitableSale(TradingStance stance, int? purchased, int sold, float cost, int quote)
+        {
+            // The snapshot only supplies purchase history after Tier 1.
+            return stance == TradingStance.Aggressive && purchased.GetValueOrDefault() > sold
+                && cost > 0 && quote > cost;
+        }
+
         private static HashSet<ItemObject> GetCraftingMaterialItems()
         {
             lock (CraftingMaterialLock)

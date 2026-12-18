@@ -36,6 +36,7 @@ namespace TradeOptimizer
 
             var localExcludedItems = new HashSet<string>(request.ExcludedItemKeys, StringComparer.Ordinal);
             var snapshot = TradeMarketSnapshot.Capture(vm, logic);
+            var estimates = request.RunBuyPhase ? RumorPricing.Capture(logic, snapshot.MerchantStacks) : null;
 
             if (request.RunSellPhase)
             {
@@ -44,7 +45,7 @@ namespace TradeOptimizer
 
             if (request.RunBuyPhase)
             {
-                PlanBuyPhase(request, snapshot, state, plan, localExcludedItems, logic);
+                PlanBuyPhase(request, snapshot, state, plan, localExcludedItems, logic, estimates!);
             }
 
             WriteOptimizationSummary(plan);
@@ -81,12 +82,14 @@ namespace TradeOptimizer
                     continue;
                 }
 
+                // RecordSales credits tracked units at the whole transaction's mean
+                // sale price. Commit them separately before cheaper units dilute XP.
                 bool split = settings.LootHandling == LootHandlingMode.PreserveXp && stack.Mixed;
                 if (request.InitialSales && !split) continue;
                 if (split) maxSellable = Math.Min(maxSellable, stack.Purchased.GetValueOrDefault());
 
                 bool surplusFood = request.Automatic && settings.SellSurplusFood
-                    && settings.Stance == TradingStance.Balanced && stack.Item.IsFood
+                    && settings.Stance != TradingStance.MaxProfit && stack.Item.IsFood
                     && (stack.Purchased == 0 || split) && stack.InitialCount > settings.FoodStockLimit;
                 // Capture the market benchmark before the first fill, even if
                 // the purchased portion uses its recorded cost instead.
@@ -181,12 +184,17 @@ namespace TradeOptimizer
                     {
                         int buyPrice = GetBuyPrice(logic, stack);
                         bool isBuyCandidate = avgPriceForBuy > 0f && buyPrice <= avgPriceForBuy * settings.BuyPriceThresholdFactor;
-                        if (isBuyCandidate)
+                        // Aggressive only breaks a tie after ordinary sale checks pass.
+                        // Recheck each unit because the price and tracked remainder change.
+                        if (isBuyCandidate && !TradeCandidatePolicy.PrioritizeProfitableSale(
+                            settings.Stance, stack.Purchased, sold, stack.PurchasePrice, currentPrice))
                         {
-                            if (settings.Stance == TradingStance.MaxProfit)
+                            if (settings.Stance == TradingStance.MaxProfit ||
+                                (settings.Stance == TradingStance.Aggressive && stack.Purchased > sold &&
+                                 currentPrice <= stack.PurchasePrice))
                             {
                                 stopReason = TradeBlockReason.SellBuyConflict;
-                                stopDetails = "price below buy threshold (Stance: Max Profit)";
+                                stopDetails = $"price below buy threshold (Stance: {settings.Stance})";
                                 TradingEngine.WriteLog($"[Trace-Sell] {stack.Name}: SKIPPED (Conflict) | {stopDetails}");
                                 plan.RecordBlock(new TradeDecisionTrace(
                                     TradePlanPhase.Sell,
@@ -208,7 +216,7 @@ namespace TradeOptimizer
                                 if (fullness < limit)
                                 {
                                     stopReason = TradeBlockReason.SellBuyConflict;
-                                    stopDetails = $"price below buy threshold (Stance: Balanced, Fullness {fullness:P0} < {limit:P0})";
+                                    stopDetails = $"price below buy threshold (Stance: {settings.Stance}, Fullness {fullness:P0} < {limit:P0})";
                                     TradingEngine.WriteLog($"[Trace-Sell] {stack.Name}: SKIPPED (Conflict) | {stopDetails}");
                                     plan.RecordBlock(new TradeDecisionTrace(
                                         TradePlanPhase.Sell,
@@ -251,8 +259,7 @@ namespace TradeOptimizer
                         totalGoldGained,
                         startPrice,
                         currentPrice,
-                        settings.PricingReference == PricingReferenceMode.AlwaysLocal
-                            ? baseReferencePrice : PricingService.GetWorldAveragePrice(stack.EquipmentElement),
+                        snapshot.GetBuyReferencePrice(stack.IdentityKey),
                         0f,
                         isLoot));
                 }
@@ -304,7 +311,7 @@ namespace TradeOptimizer
             TradeSimulationState state,
             TradePlan plan,
             ISet<string> localExcludedItems,
-            InventoryLogic? logic)
+            InventoryLogic? logic, Dictionary<ItemObject, float> estimates)
         {
             var settings = request.Settings;
             var loggedSkipDiagnostics = new HashSet<string>(StringComparer.Ordinal);
@@ -333,6 +340,7 @@ namespace TradeOptimizer
                 TradeMarketStack? bestItem = null;
                 TradeBuyCandidateDecision? bestDecision = null;
                 float bestProfitDensity = -1f;
+                float bestRank = float.NegativeInfinity;
                 SwapCandidate? bestSwapCandidate = null;
                 var iterationSkipReasons = new Dictionary<TradeBlockReason, int>();
 
@@ -423,8 +431,11 @@ namespace TradeOptimizer
                         continue;
                     }
 
-                    if (profitDensity > bestProfitDensity)
+                    float rank = stack.EquipmentElement.ItemModifier == null && estimates.TryGetValue(stack.Item, out float resale)
+                        ? (resale - currentPrice) / itemWeightDivisor : profitDensity;
+                    if (rank > bestRank)
                     {
+                        bestRank = rank;
                         bestProfitDensity = profitDensity;
                         bestItem = stack;
                         bestDecision = decision;
@@ -481,9 +492,7 @@ namespace TradeOptimizer
                 swapPrice,
                 swapPrice,
                 swapPrice,
-                request.Settings.PricingReference == PricingReferenceMode.AlwaysLocal
-                    ? snapshot.GetSellReferencePrice(swapStack.IdentityKey)
-                    : PricingService.GetWorldAveragePrice(swapStack.EquipmentElement),
+                snapshot.GetBuyReferencePrice(swapStack.IdentityKey),
                 swapCandidate.ProfitDensity,
                 isLoot: false,
                 isMarginSwap: true));

@@ -111,9 +111,8 @@ namespace TradeOptimizer
 
             var settings = Settings.Instance;
             bool alwaysGlobal = settings?.PricingReference == PricingReferenceMode.AlwaysGlobal;
-            bool alwaysLocal = settings?.PricingReference == PricingReferenceMode.AlwaysLocal;
-            bool exactMode = alwaysGlobal || (!alwaysLocal && hasTier1 && hasTier2);
-            bool estimateMode = alwaysLocal || hasTier1;
+            bool exactMode = alwaysGlobal;
+            bool estimateMode = hasTier1 || hasTier2;
 
             // ─── Sales Report ───────────────────────────────────────────────────
             if (report.SoldItems.Count > 0)
