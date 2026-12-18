@@ -6,6 +6,8 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Fixed
 
+- Ordinary town trades now stop before the next unit would qualify for an immediate reverse trade on reentry. Look for `[Hold]` in the log to compare both prices.
+
 - Convert to Trade XP reports success only after Core confirms both the quoted sale and the repurchase. The log records the sale separately and flags incomplete exchanges.
 
 ### Changed

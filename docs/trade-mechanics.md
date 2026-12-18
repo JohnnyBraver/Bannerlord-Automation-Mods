@@ -85,6 +85,8 @@ Regression case from Amitatys: sell 54 clay for 640d and repurchase 54 for 765d 
 
 ## Stances and settings
 
+For ordinary town trades, the planner previews one unit of stock movement and asks whether a fresh trade would reverse it. The draft's undo price can refund the original transfer, so the preview queries the market directly. After a sale the buy test includes saturation at the remaining quantity. After a purchase the tracked sale test includes the projected weighted purchase average, excluding untracked units. A qualifying reversal stops that direction and logs the quotes under `[Hold]`. This uses no visit history. Explicit liquidation, staged XP conversion and limits that reset per transaction can still change what is possible on another visit.
+
 Vanilla Indicators is the default. The Trading Stance dropdown changes the signal requirements without rewriting any sliders. Pricing Policy switches to Custom Thresholds to use the four saved multipliers. The Information Access dropdown independently selects Vanilla Progression or All Trade Information.
 
 [VanillaSignals](../TradeOptimizer/VanillaSignals.cs) uses the green town tooltip before Tier 2. After Tier 2, compare the current category factor to the opening mean of other towns using SPItemVM.GetProfitTypeFromDiff. Recalculate the local factor against the simulated stock after each transfer. Caravan buys require a live merchant indicator. Ordinary market sales require the visible red town premium. Outside towns the default policy needs a tracked sale signal for ordinary sales.

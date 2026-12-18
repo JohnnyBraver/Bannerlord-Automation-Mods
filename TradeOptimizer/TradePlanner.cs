@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SettlementAutomationCore;
+using SettlementAutomationCore.Transactions;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.Party;
@@ -190,7 +191,17 @@ namespace TradeOptimizer
                         break;
                     }
 
-                    if (!isLoot || settings.LootHandling != LootHandlingMode.Liquidate)
+                    if (request.TownPrices != null && !forceLootSale &&
+                        WouldRebuy(request, snapshot, state, stack, out int reverseBuy))
+                    {
+                        stopReason = TradeBlockReason.SellBuyConflict;
+                        stopDetails = $"selling at {currentPrice}d would trigger a fresh buy at {reverseBuy}d";
+                        TradingEngine.WriteLog($"[Hold] {stack.Name}: {stopDetails}");
+                        plan.RecordBlock(new TradeDecisionTrace(TradePlanPhase.Sell, stack.IdentityKey,
+                            stack.Name, stopReason, stopDetails, currentPrice, baseReferencePrice));
+                        break;
+                    }
+                    if (request.TownPrices == null && !forceLootSale)
                     {
                         int buyPrice = GetBuyPrice(logic, stack);
                         float fullness = state.CargoFullness;
@@ -357,7 +368,9 @@ namespace TradeOptimizer
                             MaxStackSizeToBuy = settings.MaximumUnitsPerItem,
                             MaxStackValueToBuy = settings.MaximumValuePerItem
                         };
-                        if (!TradeBuyCandidateEvaluator.Evaluate(input).Accepted) continue;
+                        if (!TradeBuyCandidateEvaluator.Evaluate(input).Accepted ||
+                            WouldResell(request, snapshot, state, buy, quote, out _, count,
+                                pending.Where(p => p.Stack == buy).Sum(p => p.Price))) continue;
                         float score = margin / Math.Min(quote, shortfall - spent);
                         if (score <= bestScore) continue;
                         best = buy;
@@ -534,6 +547,13 @@ namespace TradeOptimizer
                     };
 
                     var decision = TradeBuyCandidateEvaluator.Evaluate(input);
+                    if (decision.Accepted && WouldResell(request, snapshot, state, stack, currentPrice, out int reverseSell))
+                    {
+                        decision = TradeBuyCandidateDecision.Block(TradeBlockReason.SellBuyConflict,
+                            $"buying at {currentPrice}d would trigger a fresh sale at {reverseSell}d");
+                        if (loggedSwapBlocks.Add(stack.IdentityKey + ":hold"))
+                            TradingEngine.WriteLog($"[Hold] {stack.Name}: buying at {currentPrice}d would trigger a fresh sale at {reverseSell}d");
+                    }
                     if (!decision.Accepted)
                     {
                         if ((decision.Reason == TradeBlockReason.MarginSwapNotBetter ||
@@ -800,6 +820,7 @@ namespace TradeOptimizer
                 }
 
                 if (ownSellPrice < ownStack.PurchasePrice) continue;
+                if (WouldRebuy(request, snapshot, state, ownStack, out _)) continue;
                 if (request.Settings.SellSurplusFood && ownStack.Item.IsFood
                     && ownStack.Purchased == 0 && ownSellPrice < ownStack.SellReferencePrice * request.Settings.FoodSurplusThreshold)
                     continue;
@@ -976,6 +997,64 @@ namespace TradeOptimizer
         {
             return logic != null ? logic.GetItemPrice(stack.EquipmentElement, false) : 0;
         }
+
+        // InventoryLogic.GetItemPrice refunds the last transfer when reversing
+        // direction. A new visit instead quotes the market at the resulting stock.
+        private static bool WouldRebuy(TradePlanningRequest request, TradeMarketSnapshot snapshot,
+            TradeSimulationState state, TradeMarketStack stack, out int buy)
+        {
+            buy = 0;
+            var settings = request.Settings;
+            var town = request.TownPrices;
+            if (town == null || !TradeCandidatePolicy.CanTradeByMode(stack.Item, settings.FoodTradingMode,
+                settings.LivestockTradingMode, settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true))
+                return false;
+            var context = request.TradeContext;
+            var element = stack.EquipmentElement;
+            var next = SimulatedTownMarketData.PreviewTransfer(context.Logic.MarketData, element, 1);
+            if (next == null) return false;
+            buy = next.GetPrice(element, context.Party, false, context.Logic.OtherParty);
+            int remaining = state.GetOwnedCount(snapshot, stack.IdentityKey) - 1;
+            float weight = state.StartWeight + state.NetWeightAdded - (IsAnimalOrMount(stack.Item) ? 0 : stack.Weight);
+            bool nearLimit = state.UsableCapacity > 0 && weight / state.UsableCapacity >= settings.CargoLimitThreshold;
+            return TradeCandidatePolicy.BuyPrice(buy, stack.BuyReferencePrice, settings.Stance, nearLimit,
+                settings.BuyPriceThresholdFactor, stack.BuyReferencePrice * settings.GoodBuyThreshold,
+                request.Signals?.Buy(element, preview: next),
+                request.Signals == null ? town.GetDiscount(element, next.GetPrice(element, null!, false, null!)) : null,
+                saturation: Saturation(settings, state, stack, remaining)) == TradeBlockReason.None;
+        }
+
+        private static bool WouldResell(TradePlanningRequest request, TradeMarketSnapshot snapshot,
+            TradeSimulationState state, TradeMarketStack stack, int price, out int sale,
+            int pendingCount = 0, int pendingGold = 0)
+        {
+            sale = 0;
+            var settings = request.Settings;
+            var town = request.TownPrices;
+            if (town == null || !TradeCandidatePolicy.CanTradeByMode(stack.Item, settings.FoodTradingMode,
+                settings.LivestockTradingMode, settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, false))
+                return false;
+            var context = request.TradeContext;
+            var element = stack.EquipmentElement;
+            var next = SimulatedTownMarketData.PreviewTransfer(context.Logic.MarketData, element, -1);
+            if (next == null) return false;
+            sale = next.GetPrice(element, context.Party, true, context.Logic.OtherParty);
+            if (!request.HasPurchaseSignal || element.ItemModifier != null)
+                return TradeCandidatePolicy.SellPrice(settings, false, sale, stack.BuyReferencePrice,
+                    town.GetPremium(element, next.GetPrice(element, null!, false, null!)));
+
+            // Loot adds no cost or units to the weighted ledger. Include the
+            // staged conversion, which shares this purchase's final receipt.
+            var owned = snapshot.PlayerStacks.FirstOrDefault(s => s.IdentityKey == stack.IdentityKey);
+            var conversion = request.PriorRebuys.FirstOrDefault(q => q.Element.Equals(element));
+            int count = state.GetBoughtCount(stack.IdentityKey) + pendingCount + (conversion?.Quantity ?? 0);
+            int gold = state.GetBuyGold(stack.IdentityKey) + pendingGold + (conversion?.Cost ?? 0);
+            float cost = ProjectedCost(owned?.LedgerCount ?? 0, owned?.PurchasePrice ?? 0, count, gold, price);
+            return TradeCandidatePolicy.SellPrice(settings, true, sale, cost, null);
+        }
+
+        internal static float ProjectedCost(int ledgerCount, float average, int draftCount, int draftGold, int nextPrice) =>
+            (ledgerCount * average + (draftGold + nextPrice)) / (ledgerCount + draftCount + 1);
 
         private static float Saturation(Settings settings, TradeSimulationState state, TradeMarketStack stack, int owned) =>
             IsAnimalOrMount(stack.Item) ? 0f : TradeCandidatePolicy.SaturationCost(

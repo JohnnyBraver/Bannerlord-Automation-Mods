@@ -16,9 +16,10 @@ namespace TradeOptimizer
         public int? GetDiscount(TradeMarketStack stack) => Get(stack.EquipmentElement, selling: false);
         public int? GetPremium(TradeMarketStack stack) => Get(stack.EquipmentElement, selling: true);
 
-        public int? GetDiscount(EquipmentElement element) => Get(element, selling: false);
+        public int? GetDiscount(EquipmentElement element, int? neutral = null) => Get(element, false, neutral);
+        public int? GetPremium(EquipmentElement element, int neutral) => Get(element, true, neutral);
 
-        private int? Get(EquipmentElement element, bool selling)
+        private int? Get(EquipmentElement element, bool selling, int? neutral = null)
         {
             var item = element.Item;
             if (item.Type != ItemObject.ItemTypeEnum.Goods && item.Type != ItemObject.ItemTypeEnum.Animal &&
@@ -34,7 +35,7 @@ namespace TradeOptimizer
             // TownHelpers.CalculatePriceDeviationRatio includes the local neutral
             // buy price in the mean. Use the simulated market for that term:
             // reading Town directly would repeat the opening tooltip after a transfer.
-            int local = _context.Logic.MarketData.GetPrice(element, null, false, null);
+            int local = neutral ?? _context.Logic.MarketData.GetPrice(element, null, false, null);
             return TradeCandidatePolicy.DisplayedPercent(local, others, Town.AllTowns.Count, selling);
         }
     }

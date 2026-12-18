@@ -22,9 +22,9 @@ namespace TradeOptimizer
         }
 
         // Both green bands are positive. The ordinary tooltip has only one green band.
-        public int Buy(EquipmentElement element, int liveRow = 0)
+        public int Buy(EquipmentElement element, int liveRow = 0, SimulatedTownMarketData? preview = null)
         {
-            if (!_tier2) return _prices?.GetDiscount(element) > 0 ? 2 : 0;
+            if (!_tier2) return _prices?.GetDiscount(element, preview?.GetPrice(element, null!, false, null!)) > 0 ? 2 : 0;
             if (_context.IsMobileTrade) return liveRow;
             var category = element.Item.ItemCategory;
             var town = _context.Settlement.IsVillage ? _context.Settlement.Village.Bound?.Town : _context.Settlement.Town;
@@ -45,7 +45,7 @@ namespace TradeOptimizer
                 }
                 _means[category] = mean;
             }
-            float local = _context.Logic.MarketData is SimulatedTownMarketData draft
+            float local = (preview ?? _context.Logic.MarketData) is SimulatedTownMarketData draft
                 ? draft.GetPriceFactor(category) : town.MarketData.GetPriceFactor(category);
             return (int)SPItemVM.GetProfitTypeFromDiff(local, mean);
         }

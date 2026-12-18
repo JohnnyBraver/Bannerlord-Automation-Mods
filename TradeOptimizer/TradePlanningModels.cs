@@ -62,6 +62,7 @@ namespace TradeOptimizer
             RunBuyPhase = runBuyPhase;
             TradeContext = tradeContext ?? throw new ArgumentNullException(nameof(tradeContext));
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            HasPurchaseSignal = PricingService.HasTier1Perks();
             if (!tradeContext.IsMobileTrade && tradeContext.Settlement.IsTown)
                 TownPrices = new TownPriceSignals(tradeContext);
             if (settings.VanillaIndicators) Signals = new VanillaSignals(tradeContext, TownPrices);
@@ -77,6 +78,7 @@ namespace TradeOptimizer
         public bool RunBuyPhase { get; }
         public TradeContext TradeContext { get; }
         public Settings Settings { get; }
+        public bool HasPurchaseSignal { get; }
         public TownPriceSignals? TownPrices { get; }
         public VanillaSignals? Signals { get; }
         public ISet<string> ExcludedItemKeys { get; }
@@ -96,7 +98,7 @@ namespace TradeOptimizer
             string identityKey,
             int initialCount,
             float buyReferencePrice,
-            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f, int costBasisUnits = 0)
+            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f, int costBasisUnits = 0, int ledgerCount = 0)
         {
             ItemVm = itemVm;
             RosterElement = rosterElement;
@@ -109,6 +111,7 @@ namespace TradeOptimizer
             Purchased = purchased;
             PurchasePrice = purchasePrice;
             CostBasisUnits = costBasisUnits;
+            LedgerCount = ledgerCount;
         }
 
         public SPItemVM ItemVm { get; }
@@ -122,6 +125,7 @@ namespace TradeOptimizer
         public float BuyReferencePrice { get; }
         public float SellReferencePrice { get; }
         public int CostBasisUnits { get; }
+        public int LedgerCount { get; }
         public bool UsesCostAt(int sold) => sold < CostBasisUnits;
         public int? Purchased { get; }
         public float PurchasePrice { get; }
@@ -170,10 +174,12 @@ namespace TradeOptimizer
                     int? purchased = null;
                     float purchasePrice = 0;
                     int costUnits = 0;
+                    int ledgerCount = 0;
                     if (canInspect && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
                         item.ItemRosterElement, out int count, out purchasePrice, TradingEngine.WriteLog))
                     {
                         int tracked = Math.Min(item.ItemCount, count);
+                        ledgerCount = count;
                         if (purchasePrice > 0) costUnits = tracked;
                         purchased = tracked;
                         if (count != item.ItemCount)
@@ -200,7 +206,7 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        costUnits > 0 ? purchasePrice : buyReference, purchased, purchasePrice, costUnits));
+                        costUnits > 0 ? purchasePrice : buyReference, purchased, purchasePrice, costUnits, ledgerCount));
                 }
             }
 

@@ -10,6 +10,31 @@ namespace TradeOptimizer.Tests
     public class TradeCandidatePolicyTests
     {
         [Fact]
+        public void AmitatysClayRebuyBoundaryIncludesSaturationAfterSale()
+        {
+            TradeBlockReason Rebuy(int owned, int quote) =>
+                TradeCandidatePolicy.BuyPrice(quote, 16.8918f, TradingStance.Aggressive,
+                    false, .8f, 0, 2, null, TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
+            Assert.Equal(TradeBlockReason.InventorySaturation, Rebuy(541, 15));
+            Assert.Equal(TradeBlockReason.None, Rebuy(540, 14));
+        }
+
+        [Fact]
+        public void AmitatysRebuyWouldReopenTrackedSales()
+        {
+            var settings = new Settings();
+            settings.TradingStanceDropdown.SelectedIndex = 2;
+            // Of 507 clay, only 445 have purchase history.
+            float clay = TradePlanner.ProjectedCost(445, 10.1758f, 33, 445, 14);
+            Assert.Equal(10.412f, clay, 3);
+            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 12, clay, null));
+            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 95,
+                TradePlanner.ProjectedCost(100, 78.78f, 8, 800, 107), null));
+            Assert.False(TradeCandidatePolicy.SellPrice(settings, true, 95,
+                TradePlanner.ProjectedCost(0, 0, 0, 0, 107), null));
+        }
+
+        [Fact]
         public void SwapPremiumAndAlternativeSaleTargets()
         {
             Assert.Equal(10, new Settings().ExpectedFutureSalePremiumPercent);
