@@ -294,6 +294,16 @@ namespace TradeOptimizer
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int SwapOpportunityCostPercent { get; set; } = 50;
 
+        [SettingPropertyInteger("Inventory Saturation Resistance", 0, 50, RequireRestart = false,
+            HintText = "Extra profit required per 10 weight, scaled by the share of usable cargo already occupied by this item. At 10, a stack using 20% requires 2d extra per 10 weight. Favors releasing crowded stacks in swaps. Never forces a sale. 0 disables.", Order = 2)]
+        [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
+        public int InventorySaturationResistance { get; set; } = 10;
+
+        [SettingPropertyInteger("Expected Future Sale Premium (%)", 0, 50, RequireRestart = false,
+            HintText = "Cargo swaps only. At 10%, holding a good with a 100d market reference is valued at 110d. Selling it for 105d gives up 5d. 0 uses the market reference. Ordinary sale thresholds are unchanged.", Order = 3)]
+        [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
+        public int ExpectedFutureSalePremiumPercent { get; set; } = 10;
+
         public bool EnableMarginSwapping => Stance != TradingStance.MaxProfit && SwapOpportunityCostPercent > 0;
 
         [SettingPropertyDropdown("Untracked Goods", RequireRestart = false,

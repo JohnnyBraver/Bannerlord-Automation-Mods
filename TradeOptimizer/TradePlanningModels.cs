@@ -41,6 +41,7 @@ namespace TradeOptimizer
         AveragePriceUndetermined,
         PriceThreshold,
         NoProfitExpected,
+        InventorySaturation,
         MerchantGoldDepleted,
         MarginSwapNotBetter
     }
@@ -574,6 +575,8 @@ namespace TradeOptimizer
                     return "PriceCheckFailed";
                 case TradeBlockReason.NoProfitExpected:
                     return "NoProfitExpected";
+                case TradeBlockReason.InventorySaturation:
+                    return "InventorySaturation";
                 case TradeBlockReason.MerchantGoldDepleted:
                     return "MerchantGoldDepleted";
                 case TradeBlockReason.MarginSwapNotBetter:

@@ -4,6 +4,44 @@ namespace TradeOptimizer.Tests
 {
     public class TradeBuyCandidateEvaluatorTests
     {
+        [Theory]
+        [InlineData(1032, 8, 8.54f, false)]
+        [InlineData(881, 7, 8.54f, false)]
+        [InlineData(561, 16, 17.63f, false)]
+        [InlineData(561, 10, 17.63f, true)]
+        [InlineData(100, 80, 90f, true)]
+        public void SaturationUsesMarginAfterGreenSignal(int owned, int price, float reference, bool accepted)
+        {
+            var input = ViableInput();
+            input.BuyBand = 2;
+            input.CurrentlyOwned = owned;
+            input.CurrentPrice = price;
+            input.AveragePrice = reference;
+            input.SaturationCost = TradeCandidatePolicy.SaturationCost(10, owned, 10, 31560);
+            var result = TradeBuyCandidateEvaluator.Evaluate(input);
+            Assert.Equal(accepted, result.Accepted);
+            if (!accepted) Assert.Equal(TradeBlockReason.InventorySaturation, result.Reason);
+            input.SaturationCost = TradeCandidatePolicy.SaturationCost(0, owned, 10, 31560);
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+        }
+
+        [Fact]
+        public void NextUnitMustExceedResistance()
+        {
+            Assert.Equal(10, new Settings().InventorySaturationResistance);
+            Assert.Equal(0f, TradeCandidatePolicy.SaturationCost(10, 100, 0, 1000));
+            Assert.Equal(0f, TradeCandidatePolicy.SaturationCost(10, 100, 10, 0));
+            Assert.Equal(1f, TradeCandidatePolicy.SaturationCost(10, 40, 5, 1000));
+            var input = ViableInput();
+            input.BuyBand = 2;
+            input.CurrentPrice = 8;
+            input.AveragePrice = 9;
+            input.SaturationCost = TradeCandidatePolicy.SaturationCost(10, 299, 10, 30000);
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.SaturationCost = TradeCandidatePolicy.SaturationCost(10, 300, 10, 30000);
+            Assert.Equal(TradeBlockReason.InventorySaturation, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+        }
+
         [Fact]
         public void IndicatorPolicyIgnoresCustomSlidersButRetainsProfitGuard()
         {

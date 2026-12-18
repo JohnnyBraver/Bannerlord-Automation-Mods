@@ -99,6 +99,18 @@ Purchase Limit Scope applies to both Maximum Units per Item and Maximum Value pe
 
 [TradeCandidatePolicy](../TradeOptimizer/TradeCandidatePolicy.cs) checks the same marginal price, positive margin and current cargo fullness for purchases, conflicting sales and price crush. Tracked crush always requires a strong buy. Merchant funding uses the combined margin instead and retains inventory, gold and cargo limits.
 
+### Inventory Saturation Resistance
+
+For each additional unit, require estimated resale margin above `resistance × min(1, owned × unit weight / usable capacity) × unit weight / 10`. The default is 10 denars. Zero disables it. Use current holdings including drafted transfers and reserved cargo. Animals and mounts use separate limits. At 30,000 usable capacity, 300 units weighing 10 each require more than 1d profit on the next unit.
+
+Subtract this amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. Price crush replaces existing units without increasing concentration. Any additional purchases face the normal check. Reports retain actual prices.
+
+### Cargo swap valuation
+
+Expected Future Sale Premium defaults to 10% and ranges from 0 to 50%. A 100d market reference gives an expected sale of 110d. Selling for 105d gives up 5d. The cost must fit the Swap Opportunity Cost percentage of the replacement profit after saturation and leave a positive gain. The premium applies only to cargo swaps.
+
+The [Swap Evaluation] log records every planned pair and the first block per item and reason in each buy pass for saturation or an insufficient swap advantage. Blocked rows may have no feasible seller. The sell side includes the remaining tracked quantity and average, the active cost-based target and the lower of that target and expected resale (hybrid) where available. Only expected resale drives the financial check. Match plans to confirmation logs before counting realized trades.
+
 ### Custom Thresholds
 
 | Stance | Sale that also qualifies as a buy | Normal purchases near capacity | Swaps and optional surplus food |

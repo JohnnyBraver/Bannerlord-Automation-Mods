@@ -53,6 +53,14 @@ namespace TradeOptimizer
         public static bool AcceptBuy(int band, TradingStance stance, bool nearLimit) =>
             band >= (stance == TradingStance.MaxProfit || (stance == TradingStance.Balanced && nearLimit) ? 2 : 1);
 
+        // Diagnostic only. Vanilla uses a strict comparison against rounded cost.
+        internal static int MinimumSale(TradingStance stance, float cost)
+        {
+            float factor = stance == TradingStance.Aggressive ? 0.95f : 0.8f;
+            int threshold = (int)(TaleWorlds.Library.MathF.Round(cost) / factor);
+            return AcceptSale(stance, cost, threshold) ? threshold : threshold + 1;
+        }
+
         public static bool AcceptSale(TradingStance stance, float cost, int quote)
         {
             if (cost <= 0 || quote <= cost) return false;

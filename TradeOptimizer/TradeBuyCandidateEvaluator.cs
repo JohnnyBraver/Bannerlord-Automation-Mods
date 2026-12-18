@@ -33,6 +33,7 @@ namespace TradeOptimizer
         public float BuyPriceThresholdFactor { get; set; }
         public int? DisplayedDiscount { get; set; }
         public int? BuyBand { get; set; }
+        public float SaturationCost { get; set; }
         public int MaxStackSizeToBuy { get; set; }
         public int MaxStackValueToBuy { get; set; }
         public bool SoldInSameStop { get; set; }
@@ -138,7 +139,10 @@ namespace TradeOptimizer
 
             var reason = TradeCandidatePolicy.BuyPrice(input.CurrentPrice, input.AveragePrice, input.Stance,
                 input.CargoFullness >= input.CargoLimitThreshold, input.BuyPriceThresholdFactor,
-                input.GoodBuyLimit, input.BuyBand, input.DisplayedDiscount);
+                input.GoodBuyLimit, input.BuyBand, input.DisplayedDiscount, saturation: input.SaturationCost);
+            if (reason == TradeBlockReason.InventorySaturation)
+                return TradeBuyCandidateDecision.Block(reason,
+                    $"owned={input.CurrentlyOwned}, margin={input.AveragePrice - input.CurrentPrice:F2}d, required above={input.SaturationCost:F2}d");
             if (reason != TradeBlockReason.None)
                 return TradeBuyCandidateDecision.Block(reason,
                     $"price={input.CurrentPrice}, reference={input.AveragePrice:F2}, fullness={input.CargoFullness:P0}, " +

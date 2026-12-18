@@ -10,6 +10,17 @@ namespace TradeOptimizer.Tests
     public class TradeCandidatePolicyTests
     {
         [Fact]
+        public void SwapPremiumAndAlternativeSaleTargets()
+        {
+            Assert.Equal(10, new Settings().ExpectedFutureSalePremiumPercent);
+            Assert.Equal(100f, TradeCandidatePolicy.ExpectedSale(100, 0));
+            Assert.Equal(110f, TradeCandidatePolicy.ExpectedSale(100, 10));
+            Assert.Equal(257.411f, TradeCandidatePolicy.ExpectedSale(234.01f, 10), 3);
+            Assert.Equal(191, VanillaSignals.MinimumSale(TradingStance.Aggressive, 180.84f));
+            Assert.Equal(126, VanillaSignals.MinimumSale(TradingStance.Balanced, 100));
+        }
+
+        [Fact]
         public void VanillaIsDefaultAndCustomValuesSurviveStanceChanges()
         {
             var settings = new Settings();
