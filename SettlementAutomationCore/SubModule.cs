@@ -9,6 +9,7 @@ using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.MapEvents;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.Library;
@@ -16,7 +17,7 @@ using SettlementAutomationCore.Transactions;
 
 namespace SettlementAutomationCore
 {
-    public class SubModule : MBSubModuleBase
+    public partial class SubModule : MBSubModuleBase
     {
         public static event Action<Settlement>? OnAutomationCycleCompleted;
         private static Settlement? _pendingBackgroundTradeSettlement = null;
@@ -112,6 +113,11 @@ namespace SettlementAutomationCore
             try
             {
                 var phasePolicy = AutomationPhasePolicy.Create(MobileParty.MainParty, settlement);
+                if ((settlement.IsTown || settlement.IsVillage) && !phasePolicy.FreeTrade)
+                {
+                    Helpers.Logger.WriteLog("SettlementAutomationCore", $"Skipped market automation at {settlement.Name}: vanilla trading is unavailable.");
+                }
+
                 if (!phasePolicy.CanRunAny)
                 {
                     return;
@@ -373,7 +379,10 @@ namespace SettlementAutomationCore
                 // ----------------------------------------------------
                 // Step 7: Mounts & Herding Cleanup Phase
                 // ----------------------------------------------------
-                ExecuteSettlementCleanup(settlement, marketReport, activeRequests);
+                if (phasePolicy.SettlementCleanup)
+                {
+                    ExecuteSettlementCleanup(settlement, marketReport, activeRequests);
+                }
 
                 // ----------------------------------------------------
                 // Step 8: Fief Minimum Phase
@@ -399,41 +408,7 @@ namespace SettlementAutomationCore
                 // ----------------------------------------------------
                 if (phasePolicy.FreeTrade)
                 {
-                    var sellableItems = BuildSellableItems(activeRequests);
-
-                    var logic8 = Helpers.InventoryHelper.CreateAndInitInventoryLogic(MobileParty.MainParty, settlement);
-                    if (logic8 != null)
-                    {
-                        var context = TradeContextFactory.Create(MobileParty.MainParty, settlement, logic8, sellableItems);
-
-                        var analyzers = AutomationRegistry.ActiveFreeTradeAnalyzers;
-                        foreach (var reg in analyzers)
-                        {
-                            try
-                            {
-                                var proposal = reg.Provider.AnalyzeMarket(context);
-                                if (proposal != null && proposal.Actions != null && proposal.Actions.Count > 0)
-                                {
-                                    context = ExecuteTradeProposal(proposal, context, logic8, marketReport, reg.ProviderName, AutomationTransactionStage.FreeTrade);
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Error executing free trade analyzer {reg.ProviderName}: {ex.Message}");
-                            }
-                        }
-
-                        if (logic8.IsThereAnyChanges())
-                        {
-                            int initialGold = Hero.MainHero?.Gold ?? 0;
-                            logic8.DoneLogic();
-                            int finalGold = Hero.MainHero?.Gold ?? 0;
-                            int goldDiff = finalGold - initialGold;
-                            string goldDiffSign = goldDiff >= 0 ? "+" : "";
-                            marketReport.AddGoldDelta(goldDiff);
-                            Helpers.Logger.WriteLog("SettlementAutomationCore", $"Free trade execution completed in {settlement.Name} (Gold change: {goldDiffSign}{goldDiff}d)");
-                        }
-                    }
+                    ExecuteFreeTrade(settlement, activeRequests, marketReport);
                 }
 
                 // ----------------------------------------------------
@@ -807,21 +782,32 @@ namespace SettlementAutomationCore
 
         private static List<SellableItem> BuildSellableItems(IReadOnlyList<AutomationRequest> activeRequests)
         {
-            var explicitReservations = AutomationRegistry.ActiveReservations;
+            return BuildSellableItems(MobileParty.MainParty.ItemRoster, activeRequests,
+                AutomationRegistry.ActiveReservations, InventoryLockHelper.GetCurrentLockKeys());
+        }
+
+        internal static List<SellableItem> BuildSellableItems(
+            IEnumerable<ItemRosterElement> playerRoster, IReadOnlyList<AutomationRequest> activeRequests,
+            IEnumerable<ItemReservation> explicitReservations, IReadOnlyCollection<string> lockKeys)
+        {
+            var requestReservations = activeRequests.Where(RequestPolicy.CreatesImplicitSellReservation).ToList();
+            var generalFoodTargets = requestReservations.Where(req => req.Type == RequestType.ItemCategory &&
+                req.ItemCategoryIds.Count == 0 && string.Equals(req.TargetId, "Food", StringComparison.OrdinalIgnoreCase)).ToList();
+            int totalFoodTarget = generalFoodTargets.Select(req => req.Quantity).DefaultIfEmpty().Max();
+            var stackTargets = requestReservations.Except(generalFoodTargets).ToList();
             var sellableItems = new List<SellableItem>();
-            var playerRoster = MobileParty.MainParty.ItemRoster;
-            var freeTradeLockKeys = InventoryLockHelper.GetCurrentLockKeys();
-            for (int i = 0; i < playerRoster.Count; i++)
+            int protectedFood = 0;
+            foreach (var element in playerRoster)
             {
-                var element = playerRoster.GetElementCopyAtIndex(i);
                 if (element.EquipmentElement.Item == null)
                 {
                     continue;
                 }
 
                 var item = element.EquipmentElement.Item;
-                if (InventoryLockHelper.IsLocked(element.EquipmentElement, freeTradeLockKeys))
+                if (InventoryLockHelper.IsLocked(element.EquipmentElement, lockKeys))
                 {
+                    if (item.IsFood) protectedFood += element.Amount;
                     sellableItems.Add(new SellableItem(element.EquipmentElement, 0));
                     continue;
                 }
@@ -835,13 +821,8 @@ namespace SettlementAutomationCore
                     }
                 }
 
-                foreach (var req in activeRequests)
+                foreach (var req in stackTargets)
                 {
-                    if (!RequestPolicy.CreatesImplicitSellReservation(req))
-                    {
-                        continue;
-                    }
-
                     if (req.MatchesTargetInventory(element.EquipmentElement))
                     {
                         reserved = Math.Max(reserved, req.Quantity);
@@ -849,7 +830,20 @@ namespace SettlementAutomationCore
                 }
 
                 int available = Math.Max(0, element.Amount - reserved);
+                if (item.IsFood) protectedFood += element.Amount - available;
                 sellableItems.Add(new SellableItem(element.EquipmentElement, available));
+            }
+
+            // Variety targets and inventory locks already contribute to the overall food reserve.
+            int remainingFoodReserve = totalFoodTarget - protectedFood;
+            for (int i = 0; i < sellableItems.Count && remainingFoodReserve > 0; i++)
+            {
+                var stack = sellableItems[i];
+                if (!stack.EquipmentElement.Item.IsFood || stack.AvailableQuantity <= 0) continue;
+
+                int reserve = Math.Min(stack.AvailableQuantity, remainingFoodReserve);
+                remainingFoodReserve -= reserve;
+                sellableItems[i] = new SellableItem(stack.EquipmentElement, stack.AvailableQuantity - reserve);
             }
 
             return sellableItems;
@@ -857,7 +851,7 @@ namespace SettlementAutomationCore
 
         private static void ExecuteGroupedRecruitment(Settlement settlement, AutomationPhasePolicy phasePolicy)
         {
-            if (MobileParty.MainParty == null || Hero.MainHero == null || (!phasePolicy.Recruitment && !phasePolicy.Tavern))
+            if (MobileParty.MainParty == null || Hero.MainHero == null || !phasePolicy.Recruitment)
             {
                 return;
             }
@@ -1514,6 +1508,7 @@ namespace SettlementAutomationCore
             public bool GarrisonDonation { get; }
             public bool DungeonDonation { get; }
             public bool PriorityNeeds { get; }
+            public bool SettlementCleanup { get; }
             public bool FiefMinimum { get; }
             public bool FreeTrade { get; }
             public bool FiefSurplus { get; }
@@ -1527,6 +1522,7 @@ namespace SettlementAutomationCore
                 GarrisonDonation ||
                 DungeonDonation ||
                 PriorityNeeds ||
+                SettlementCleanup ||
                 FiefMinimum ||
                 FreeTrade ||
                 FiefSurplus;
@@ -1540,6 +1536,7 @@ namespace SettlementAutomationCore
                 bool garrisonDonation,
                 bool dungeonDonation,
                 bool priorityNeeds,
+                bool settlementCleanup,
                 bool fiefMinimum,
                 bool freeTrade,
                 bool fiefSurplus)
@@ -1552,6 +1549,7 @@ namespace SettlementAutomationCore
                 GarrisonDonation = garrisonDonation;
                 DungeonDonation = dungeonDonation;
                 PriorityNeeds = priorityNeeds;
+                SettlementCleanup = settlementCleanup;
                 FiefMinimum = fiefMinimum;
                 FreeTrade = freeTrade;
                 FiefSurplus = fiefSurplus;
@@ -1578,6 +1576,13 @@ namespace SettlementAutomationCore
                 catch {}
 
                 bool isOwnedByPlayerClan = settlement.OwnerClan != null && settlement.OwnerClan == Clan.PlayerClan;
+                bool isRaidedOrUnderRaid = settlement.IsRaided || settlement.IsUnderRaid;
+                bool canCheckSettlementActions = (settlement.IsTown || settlement.IsVillage) &&
+                    !isHostile && !isRaidedOrUnderRaid;
+                bool marketTradeAvailable = canCheckSettlementActions &&
+                    CanUseVanillaSettlementAction(settlement, SettlementAccessModel.SettlementAction.Trade);
+                bool recruitmentAvailable = canCheckSettlementActions &&
+                    CanUseVanillaSettlementAction(settlement, SettlementAccessModel.SettlementAction.RecruitTroops);
 
                 return ForFacts(
                     settlement.IsTown,
@@ -1586,7 +1591,18 @@ namespace SettlementAutomationCore
                     isHostile,
                     isSameFaction,
                     isOwnedByPlayerClan,
-                    settlement.IsRaided || settlement.IsUnderRaid);
+                    isRaidedOrUnderRaid,
+                    marketTradeAvailable,
+                    recruitmentAvailable);
+            }
+
+            private static bool CanUseVanillaSettlementAction(Settlement settlement, SettlementAccessModel.SettlementAction action)
+            {
+                // Vanilla's trade and recruitment actions read the current encounter.
+                if (Settlement.CurrentSettlement != settlement) return false;
+                var accessModel = Campaign.Current?.Models?.SettlementAccessModel;
+                return accessModel != null && accessModel.CanMainHeroDoSettlementAction(
+                    settlement, action, out bool disabled, out _) && !disabled;
             }
 
             internal static AutomationPhasePolicy ForFacts(
@@ -1596,16 +1612,16 @@ namespace SettlementAutomationCore
                 bool isHostile,
                 bool isSameFaction,
                 bool isOwnedByPlayerClan,
-                bool isRaidedOrUnderRaid)
+                bool isRaidedOrUnderRaid,
+                bool marketTradeAvailable = true,
+                bool recruitmentAvailable = true)
             {
                 bool isTownOrVillage = isTown || isVillage;
                 bool isKeep = isTown || isCastle;
 
-                bool canUseMarket = !isRaidedOrUnderRaid &&
-                                    ((isTown && !isHostile) ||
-                                     isVillage);
+                bool canUseMarket = isTownOrVillage && marketTradeAvailable && !isHostile && !isRaidedOrUnderRaid;
                 bool canUseTavern = isTown && !isHostile && !isRaidedOrUnderRaid;
-                bool canRecruitNotables = isTownOrVillage && !isHostile && !isRaidedOrUnderRaid;
+                bool canRecruit = isTownOrVillage && recruitmentAvailable && !isHostile && !isRaidedOrUnderRaid;
                 bool canDonateToKeep = isKeep && isSameFaction && !isRaidedOrUnderRaid;
                 bool canManageOwnedFief = isKeep && isOwnedByPlayerClan && !isHostile;
 
@@ -1614,10 +1630,11 @@ namespace SettlementAutomationCore
                     requests: canUseMarket,
                     preSell: canUseMarket,
                     tavern: canUseTavern,
-                    recruitment: canRecruitNotables,
+                    recruitment: canRecruit,
                     garrisonDonation: canDonateToKeep,
                     dungeonDonation: canDonateToKeep,
                     priorityNeeds: canUseMarket,
+                    settlementCleanup: canUseMarket || (isCastle && (canDonateToKeep || canManageOwnedFief)),
                     fiefMinimum: canManageOwnedFief,
                     freeTrade: canUseMarket,
                     fiefSurplus: canManageOwnedFief);
@@ -2553,8 +2570,15 @@ namespace SettlementAutomationCore
             InventoryLogic logic,
             AutomationMarketReport marketReport,
             string providerName,
-            AutomationTransactionStage stage)
+            AutomationTransactionStage stage,
+            List<Action>? pendingReports = null, bool exactQuantity = false)
         {
+            void Record(Action report)
+            {
+                if (pendingReports == null) report();
+                else pendingReports.Add(report);
+            }
+
             var sells = proposal.Actions.Where(a => a.ActionType == TradeActionType.Sell).ToList();
             var slaughters = proposal.Actions.Where(a => a.ActionType == TradeActionType.Slaughter).ToList();
             var buys = proposal.Actions.Where(a => a.ActionType == TradeActionType.Buy).ToList();
@@ -2574,7 +2598,9 @@ namespace SettlementAutomationCore
                 if (sellable == null || sellable.AvailableQuantity <= 0) continue;
 
                 int sellPrice = logic.GetItemPrice(action.EquipmentElement, false);
-                int toSell = ClampSellQuantityToMerchantGold(
+                // For staged orders the runner validates the final, demand-adjusted
+                // amount before commit. The opening price can overstate the total.
+                int toSell = exactQuantity ? Math.Min(action.Quantity, sellable.AvailableQuantity) : ClampSellQuantityToMerchantGold(
                     action.Quantity,
                     sellable.AvailableQuantity,
                     availableMerchantGold,
@@ -2597,7 +2623,7 @@ namespace SettlementAutomationCore
                     availableGold += actualGoldGained;
                     availableMerchantGold = Math.Max(0, availableMerchantGold - actualGoldGained);
                     sellableItems = ConsumeSellableItems(sellableItems, action.EquipmentElement, toSell);
-                    marketReport.AddSold(action.EquipmentElement, toSell, actualGoldGained, providerName, stage);
+                    Record(() => marketReport.AddSold(action.EquipmentElement, toSell, actualGoldGained, providerName, stage));
                     if (!action.EquipmentElement.Item.IsAnimal && !action.EquipmentElement.Item.IsMountable)
                     {
                         cargoBalance += toSell * action.EquipmentElement.Item.Weight;
@@ -2619,7 +2645,7 @@ namespace SettlementAutomationCore
                     {
                         logic.SlaughterItem(itemRosterEl);
                         sellableItems = ConsumeSellableItems(sellableItems, action.EquipmentElement, action.Quantity);
-                        marketReport.AddSlaughtered(action.EquipmentElement, action.Quantity, providerName, stage);
+                        Record(() => marketReport.AddSlaughtered(action.EquipmentElement, action.Quantity, providerName, stage));
                         if (!action.EquipmentElement.Item.IsAnimal && !action.EquipmentElement.Item.IsMountable)
                         {
                             cargoBalance += action.Quantity * action.EquipmentElement.Item.Weight;
@@ -2640,7 +2666,7 @@ namespace SettlementAutomationCore
 
                 int toBuy = action.Quantity;
                 int maxAfford = availableGold / Math.Max(1, price);
-                toBuy = Math.Min(toBuy, maxAfford);
+                if (!exactQuantity) toBuy = Math.Min(toBuy, maxAfford);
 
                 bool isCargo = !action.EquipmentElement.Item.IsAnimal && !action.EquipmentElement.Item.IsMountable;
                 if (isCargo && enforceCargo)
@@ -2676,7 +2702,7 @@ namespace SettlementAutomationCore
                     int actualGoldSpent = logic.TransactionDebt - initialDebt;
                     availableGold -= actualGoldSpent;
                     availableMerchantGold += actualGoldSpent;
-                    marketReport.AddBought(action.EquipmentElement, toBuy, actualGoldSpent, providerName, stage);
+                    Record(() => marketReport.AddBought(action.EquipmentElement, toBuy, actualGoldSpent, providerName, stage));
                     if (isCargo)
                     {
                         cargoBalance -= toBuy * action.EquipmentElement.Item.Weight;

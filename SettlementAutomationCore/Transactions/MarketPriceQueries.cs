@@ -114,26 +114,39 @@ namespace SettlementAutomationCore.Transactions
             return global::Helpers.TownHelpers.CalculatePriceDeviationRatio(town, element);
         }
 
-        public static float GetTrackedAveragePrice(ItemRosterElement rosterElement, Action<string>? log = null)
+        // A missing record is a known zero. Missing game internals mean unknown.
+        public static bool TryGetPurchaseHistory(ItemRosterElement stack, out int purchased,
+            out float average, Action<string>? log = null)
         {
+            purchased = 0;
+            average = 0;
+            if (stack.EquipmentElement.ItemModifier != null || stack.EquipmentElement.Item == null)
+                return false;
             try
             {
                 var behavior = Campaign.Current?.CampaignBehaviorManager?.GetBehaviors<CampaignBehaviorBase>()
                     ?.FirstOrDefault(b => b.GetType().FullName == "TaleWorlds.CampaignSystem.CampaignBehaviors.TradeSkillCampaignBehavior");
-                if (behavior != null)
-                {
-                    var method = behavior.GetType().GetMethod("GetAveragePriceForItem", BindingFlags.Public | BindingFlags.Instance);
-                    if (method != null)
-                    {
-                        return (int)method.Invoke(behavior, new object[] { rosterElement });
-                    }
-                }
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                var field = behavior?.GetType().GetField("ItemsTradeData", flags);
+                if (!(field?.GetValue(behavior) is System.Collections.IDictionary ledger)) return false;
+                var record = ledger[stack.EquipmentElement.Item];
+                if (record == null) return true;
+                var type = record.GetType();
+                if (!(type.GetField("NumItemsPurchased", flags)?.GetValue(record) is int count)
+                    || !(type.GetField("AveragePrice", flags)?.GetValue(record) is float price)
+                    || count < 0 || !(price >= 0) || float.IsInfinity(price)) return false;
+                purchased = count;
+                average = count > 0 ? price : 0;
+                return true;
             }
             catch (Exception ex)
             {
-                log?.Invoke($"[Average Price Check Error] {ex.Message}");
+                log?.Invoke($"[Purchase history unavailable] {ex.Message}");
+                return false;
             }
-            return 0f;
         }
+
+        public static float GetTrackedAveragePrice(ItemRosterElement rosterElement, Action<string>? log = null) =>
+            TryGetPurchaseHistory(rosterElement, out _, out float average, log) ? average : 0f;
     }
 }

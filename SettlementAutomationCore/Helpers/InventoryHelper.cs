@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using SettlementAutomationCore.Transactions;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.Party;
@@ -122,6 +123,13 @@ namespace SettlementAutomationCore.Helpers
 
                 var leftRoster = useClones ? new TaleWorlds.CampaignSystem.Roster.ItemRoster(settlement.ItemRoster) : settlement.ItemRoster;
                 var rightRoster = useClones ? new TaleWorlds.CampaignSystem.Roster.ItemRoster(party.ItemRoster) : party.ItemRoster;
+                var marketData = GetMarketData(settlement);
+                if (useClones && settlement.IsTown && marketData is TownMarketData townMarketData)
+                {
+                    var simulatedMarket = new SimulatedTownMarketData(townMarketData);
+                    leftRoster.RosterUpdatedEvent += simulatedMarket.OnRosterUpdated;
+                    marketData = simulatedMarket;
+                }
 
                 initMethod.Invoke(logic, new object[] {
                     leftRoster,
@@ -131,7 +139,7 @@ namespace SettlementAutomationCore.Helpers
                     false, // isSpecialActionsPermitted
                     Hero.MainHero.CharacterObject,
                     categoryTypeAll,
-                    GetMarketData(settlement)!,
+                    marketData!,
                     false, // useBasePrices
                     modeTrade,
                     settlement.Name,

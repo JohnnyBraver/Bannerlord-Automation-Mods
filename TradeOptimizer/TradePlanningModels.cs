@@ -11,7 +11,6 @@ namespace TradeOptimizer
     internal enum TradePlanPhase
     {
         Sell,
-        XpFarmActivation,
         DirectBuy,
         MarginSwap
     }
@@ -30,7 +29,6 @@ namespace TradeOptimizer
         MerchantStockDepleted,
         NotSellable,
         UnknownReferencePrice,
-        LootLockedForXpFarm,
         SellBuyConflict,
         HerdingLimitExceeded,
         Overburdened,
@@ -55,7 +53,7 @@ namespace TradeOptimizer
             TradeContext tradeContext,
             Settings settings,
             IEnumerable<string>? excludedItemKeys,
-            bool applyTransfers)
+            bool applyTransfers, bool automatic = false, bool initialSales = false, IReadOnlyList<RoundTripQuote>? rebuys = null)
         {
             InventoryVm = inventoryVm ?? throw new ArgumentNullException(nameof(inventoryVm));
             RunSellPhase = runSellPhase;
@@ -64,6 +62,9 @@ namespace TradeOptimizer
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
             ExcludedItemKeys = new HashSet<string>(excludedItemKeys ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
             ApplyTransfers = applyTransfers;
+            Automatic = automatic;
+            InitialSales = initialSales;
+            PriorRebuys = rebuys ?? Array.Empty<RoundTripQuote>();
         }
 
         public SPInventoryVM InventoryVm { get; }
@@ -73,6 +74,9 @@ namespace TradeOptimizer
         public Settings Settings { get; }
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
+        public bool Automatic { get; }
+        public bool InitialSales { get; }
+        public IReadOnlyList<RoundTripQuote> PriorRebuys { get; }
     }
 
     internal sealed class TradeMarketStack
@@ -85,7 +89,7 @@ namespace TradeOptimizer
             string identityKey,
             int initialCount,
             float buyReferencePrice,
-            float sellReferencePrice)
+            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f)
         {
             ItemVm = itemVm;
             RosterElement = rosterElement;
@@ -95,6 +99,8 @@ namespace TradeOptimizer
             InitialCount = initialCount;
             BuyReferencePrice = buyReferencePrice;
             SellReferencePrice = sellReferencePrice;
+            Purchased = purchased;
+            PurchasePrice = purchasePrice;
         }
 
         public SPItemVM ItemVm { get; }
@@ -107,6 +113,9 @@ namespace TradeOptimizer
         public float Weight => Item.Weight;
         public float BuyReferencePrice { get; }
         public float SellReferencePrice { get; }
+        public int? Purchased { get; }
+        public float PurchasePrice { get; }
+        public bool Mixed => Purchased > 0 && Purchased < InitialCount;
     }
 
     internal sealed class TradeMarketSnapshot
@@ -135,6 +144,7 @@ namespace TradeOptimizer
             var buyReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
             var sellReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
 
+            bool canInspect = PricingService.HasTier1Perks();
             if (vm.RightItemListVM != null)
             {
                 foreach (var item in vm.RightItemListVM)
@@ -147,6 +157,15 @@ namespace TradeOptimizer
                     var equipmentElement = item.ItemRosterElement.EquipmentElement;
                     var itemObj = equipmentElement.Item;
                     string key = TradingEngine.GetTradeIdentityKey(equipmentElement);
+                    int? purchased = null;
+                    float purchasePrice = 0;
+                    if (canInspect && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
+                        item.ItemRosterElement, out int count, out purchasePrice, TradingEngine.WriteLog))
+                    {
+                        purchased = Math.Min(item.ItemCount, count);
+                        if (count != item.ItemCount)
+                            TradingEngine.WriteLog($"[Inventory] {itemObj.Name}: owned={item.ItemCount}, ledger={count}, untracked={Math.Max(0, item.ItemCount - count)}, average={purchasePrice:F2}d");
+                    }
                     float sellReference = PricingService.GetReferencePrice(
                         logic,
                         equipmentElement,
@@ -170,7 +189,7 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        sellReference));
+                        sellReference, purchased, purchasePrice));
                 }
             }
 
@@ -371,27 +390,8 @@ namespace TradeOptimizer
     {
         private readonly List<PlannedTradeAction> _actions = new List<PlannedTradeAction>();
         private readonly List<TradeDecisionTrace> _blockedCandidates = new List<TradeDecisionTrace>();
-        private readonly List<XpFarmLootHold> _xpFarmLootHolds = new List<XpFarmLootHold>();
-        private readonly HashSet<string> _xpFarmPerkGateItems = new HashSet<string>(StringComparer.Ordinal);
-
         public IReadOnlyList<PlannedTradeAction> Actions => _actions;
         public IReadOnlyList<TradeDecisionTrace> BlockedCandidates => _blockedCandidates;
-        public IReadOnlyList<XpFarmLootHold> XpFarmLootHolds => _xpFarmLootHolds;
-        public IReadOnlyCollection<string> XpFarmPerkGateItems => _xpFarmPerkGateItems;
-
-        public void RecordXpFarmPerkGate(string itemName)
-        {
-            if (!string.IsNullOrWhiteSpace(itemName))
-            {
-                _xpFarmPerkGateItems.Add(itemName);
-            }
-        }
-
-        public void RecordXpFarmLootHold(string itemName, int quantity, int currentPrice, int minimumSellPrice)
-        {
-            _xpFarmLootHolds.Add(new XpFarmLootHold(itemName, quantity, currentPrice, minimumSellPrice));
-        }
-
         public void RecordAction(PlannedTradeAction action)
         {
             var existing = _actions.FirstOrDefault(candidate =>
@@ -526,22 +526,6 @@ namespace TradeOptimizer
         }
     }
 
-    internal sealed class XpFarmLootHold
-    {
-        public XpFarmLootHold(string itemName, int quantity, int currentPrice, int minimumSellPrice)
-        {
-            ItemName = itemName;
-            Quantity = quantity;
-            CurrentPrice = currentPrice;
-            MinimumSellPrice = minimumSellPrice;
-        }
-
-        public string ItemName { get; }
-        public int Quantity { get; }
-        public int CurrentPrice { get; }
-        public int MinimumSellPrice { get; }
-    }
-
     internal static class TradeBlockReasonFormatter
     {
         public static string ToSummaryKey(TradeBlockReason reason)
@@ -556,8 +540,6 @@ namespace TradeOptimizer
                     return "NotSellable";
                 case TradeBlockReason.UnknownReferencePrice:
                     return "UnknownReferencePrice";
-                case TradeBlockReason.LootLockedForXpFarm:
-                    return "LootLockedForXpFarm";
                 case TradeBlockReason.SellBuyConflict:
                     return "SellBuyConflict";
                 case TradeBlockReason.HerdingLimitExceeded:

@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Extensions;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+
+namespace SettlementAutomationCore.Transactions
+{
+    public sealed class SimulatedTownMarketData : IMarketData
+    {
+        private readonly TownMarketData _source;
+        private readonly Dictionary<ItemCategory, ItemData> _stockChanges = new Dictionary<ItemCategory, ItemData>();
+        private bool _stockCleared;
+
+        public SimulatedTownMarketData(TownMarketData source)
+        {
+            _source = source;
+        }
+
+        internal ItemData GetCategoryData(ItemCategory category)
+        {
+            if (_stockChanges.TryGetValue(category, out var data)) return data;
+
+            data = _source.GetCategoryData(category);
+            return _stockCleared ? new ItemData(data.Supply, data.Demand, 0, 0) : data;
+        }
+
+        public void OnRosterUpdated(ItemRosterElement entry, int count)
+        {
+            var item = entry.EquipmentElement.Item;
+            if (item == null)
+            {
+                _stockCleared = true;
+                _stockChanges.Clear();
+                return;
+            }
+
+            // Mirror TownMarketData.OnTownInventoryUpdated on the cloned roster only.
+            var category = item.GetItemCategory();
+            _stockChanges[category] = GetCategoryData(category).Add(new ItemData(0, 0, count, count * item.Value));
+        }
+
+        public int GetPrice(ItemObject item, MobileParty tradingParty, bool isSelling, PartyBase merchantParty) =>
+            GetPrice(new EquipmentElement(item), tradingParty, isSelling, merchantParty);
+
+        public int GetPrice(EquipmentElement element, MobileParty tradingParty, bool isSelling, PartyBase merchantParty)
+        {
+            var data = GetCategoryData(element.Item.GetItemCategory());
+            return Campaign.Current.Models.TradeItemPriceFactorModel.GetPrice(
+                element, tradingParty, merchantParty, isSelling, data.InStoreValue, data.Supply, data.Demand);
+        }
+    }
+}

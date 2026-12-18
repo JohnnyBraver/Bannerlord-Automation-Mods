@@ -96,6 +96,11 @@ namespace TradeOptimizer
             return averagePrice > 0f && currentPrice <= averagePrice * buyPriceThresholdFactor;
         }
 
+        internal static bool PassesSellPriceThreshold(int currentPrice, float referencePrice, float sellPriceThresholdFactor)
+        {
+            return referencePrice > 0f && currentPrice >= referencePrice * sellPriceThresholdFactor;
+        }
+
         private static HashSet<ItemObject> GetCraftingMaterialItems()
         {
             lock (CraftingMaterialLock)

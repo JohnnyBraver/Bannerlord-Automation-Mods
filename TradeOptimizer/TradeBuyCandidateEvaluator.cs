@@ -6,6 +6,7 @@ namespace TradeOptimizer
     {
         public bool CategoryAllowed { get; set; } = true;
         public int InitialMerchantCount { get; set; }
+        public int PriorRebuyCount { get; set; }
         public int BoughtSoFar { get; set; }
         public bool IsAnimalOrMount { get; set; }
         public int AnimalsBoughtSoFar { get; set; }
@@ -81,8 +82,9 @@ namespace TradeOptimizer
                 return TradeBuyCandidateDecision.Block(TradeBlockReason.HerdingLimitExceeded);
             }
 
-            bool cargoBlocked = input.EnforceCargoLimit && input.FreeCargo < input.ItemWeight;
+            bool cargoBlocked = !input.IsAnimalOrMount && input.EnforceCargoLimit && input.FreeCargo < input.ItemWeight;
             bool canMarginSwap = cargoBlocked
+                && input.Stance == TradingStance.Balanced
                 && input.MarginSwappingEnabled
                 && input.SwapCandidateAvailable
                 && input.SwapFreedCargo >= input.ItemWeight - input.FreeCargo
@@ -92,7 +94,7 @@ namespace TradeOptimizer
             bool countCapEnabled = input.BuyCapPolicy == BuyCapPolicy.Count || input.BuyCapPolicy == BuyCapPolicy.Both;
             if (countCapEnabled)
             {
-                int countBasis = input.BuyCountCapMode == BuyCapMode.PerVisit ? input.BoughtSoFar : input.CurrentlyOwned;
+                int countBasis = input.BuyCountCapMode == BuyCapMode.PerVisit ? input.BoughtSoFar + input.PriorRebuyCount : input.CurrentlyOwned;
                 if (countBasis >= input.MaxStackSizeToBuy)
                 {
                     string scope = input.BuyCountCapMode == BuyCapMode.PerVisit ? "visit" : "inventory";
@@ -151,6 +153,7 @@ namespace TradeOptimizer
 
             if (cargoBlocked)
             {
+                if (!input.MarginSwappingEnabled) return TradeBuyCandidateDecision.Block(TradeBlockReason.Overburdened);
                 if (canMarginSwap)
                 {
                     return TradeBuyCandidateDecision.Accept(requiresSwap: true);
