@@ -31,6 +31,16 @@ namespace TradeOptimizer.Tests
             Assert.Equal(1, MarketSaturation.Surplus(9, 8));
         }
 
+        [Fact]
+        public void StaticConflictsRespectVanillaProfitAndCustomCargoPressure()
+        {
+            Assert.True(TradeCandidatePolicy.PreferStaticSale(TradingStance.Balanced, true, false, true, 10, 15));
+            Assert.False(TradeCandidatePolicy.PreferStaticSale(TradingStance.Balanced, false, false, true, 10, 21));
+            Assert.True(TradeCandidatePolicy.PreferStaticSale(TradingStance.Balanced, false, true, true, 10, 15));
+            Assert.False(TradeCandidatePolicy.PreferStaticSale(TradingStance.Selective, true, true, true, 10, 15));
+            Assert.False(TradeCandidatePolicy.PreferStaticSale(TradingStance.Aggressive, false, true, true, 10, 9));
+        }
+
         private static TradePlanner.SwapCandidate Offer(string id, int quote, float expected, int count = 1, int available = 1)
         {
             var item = new ItemObject(id);
@@ -164,9 +174,9 @@ namespace TradeOptimizer.Tests
             int? discount = TradeCandidatePolicy.DisplayedPercent(81, 919, 10, false);
             int band = VanillaSignals.MarketBand(0, discount, 0);
             Assert.Equal(TradeBlockReason.PriceThreshold, TradeCandidatePolicy.BuyPrice(85, 100,
-                TradingStance.Aggressive, false, 1, 100, band, null));
+                TradingStance.Aggressive, false, 1, band, null));
             Assert.Equal(TradeBlockReason.None, TradeCandidatePolicy.BuyPrice(85, 100,
-                TradingStance.Aggressive, false, 1, 100, 1, null));
+                TradingStance.Aggressive, false, 1, 1, null));
         }
 
         [Fact]
@@ -174,7 +184,7 @@ namespace TradeOptimizer.Tests
         {
             TradeBlockReason Rebuy(int owned, int quote) =>
                 TradeCandidatePolicy.BuyPrice(quote, 16.8918f, TradingStance.Aggressive,
-                    false, .8f, 0, 2, null, TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
+                    false, .8f, 2, null, TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
             Assert.Equal(TradeBlockReason.InventorySaturation, Rebuy(541, 15));
             Assert.Equal(TradeBlockReason.None, Rebuy(540, 14));
         }

@@ -10,7 +10,7 @@ namespace TradeOptimizer
     {
         private static UIExtender? _uiExtender;
         private static bool _uiExtenderInitialized = false;
-        public static string Version { get; private set; } = "vUnknown";
+        internal static string Version { get; private set; } = "vUnknown";
 
         protected override void OnSubModuleLoad()
         {

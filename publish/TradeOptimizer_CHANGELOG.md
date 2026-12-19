@@ -1,56 +1,57 @@
 # Changelog - Trade Optimizer
 
-## [v0.8.0] - Unreleased
+## [v1.0.0] - Unreleased
 
-Requires Settlement Automation Core v0.7.1 or newer for purchase history and multi-transaction trading.
+Compared with the published tag `TradeOptimizer-v0.7.0`. The minimum Settlement Automation Core version rises from **0.7.0 to 0.7.1** for purchase history, market previews and staged exchanges.
 
-- **Market Saturation Resistance** adds the simulated percentage drop in a town's bid after selling your unreserved stack to the margin required for another unit, scaled by the resale reference. All stances default to 100%. Set 200% to double the penalty. Set it to 0 for cargo resistance alone. Converting existing goods to Trade XP keeps the cargo check alone.
-- Town planning logs include the settlement ID and prosperity.
+### Upgrade and compatibility
 
-### Fixed
+- **MCM starts fresh.** The settings ID changes from `TradeOptimizer_v0_5` to `TradeOptimizer_v1_0`. No settings are imported or deleted. This resets manual-only configurations, category restrictions, purchase caps, reporting preferences and pricing overrides. Settlement automation starts enabled, with the existing 50-day settling period.
+- Merged Enable Trade Optimizer and Auto-trade on Settlement Entry into one entry switch. The manual Auto button remains available with the switch off. No campaign save conversion is required.
+- Replaced the independent Pricing Reference and Cost Basis selectors with Information Access. Vanilla Progression is the default. All Trade Information grants both levels of pricing access. Always Local and independent overrides for market and purchase data are gone.
+- Replaced the cap policy and separate count and value scopes with a shared Per Visit or Total Inventory scope. Unit and denar caps are independently disabled at zero. Both default to disabled. Repurchases count toward per-visit limits.
 
-- **Convert to Trade XP** can now sell and repurchase the unreserved portion of a fully untracked stack while over the cargo limit. Ordinary purchases still need space. The log distinguishes skipped, planned and confirmed conversions.
+### Pricing and trading decisions
 
-- Ordinary town trades now stop before the next unit would qualify for an immediate reverse trade on reentry. Look for `[Hold]` in the log to compare both prices.
+- Replaced the default numeric buy and sell tests with Vanilla Indicators. The planner combines visible item discounts and premiums, Tier 1 profit colors on owned goods and Tier 2 category comparisons on merchant goods. A high market price can favor a profitable sale even when the merchant row is red.
+- Separated the town tooltip's neutral price comparison from the player's actual bid and ask. The tooltip includes the current town in the item average. The Tier 2 category comparison excludes it. The planner updates local quotes as the draft changes and checks the executable margin separately.
+- Custom Thresholds retains the 0.80 buy and 1.30 sell defaults. Town discounts and premiums use displayed percentages where available. Tracked sales with purchase information use the recorded average cost. Removed Good Buy's additional Balanced ceiling near capacity and Good Sell's separate conflict override.
+- Reworked Max Profit as Selective and added Aggressive alongside Balanced. With Vanilla Indicators, Selective requires strong green buys, Balanced tightens its buy signal at the cargo threshold and Aggressive accepts weak green even near capacity. Tracked town sales also consider market color and cargo pressure.
+- Replaced the old Always Local rumor behavior with freshness-weighted ranking of eligible town purchases before Tier 2. Rumor Weight defaults to 25%. Rumors cannot independently qualify an item or replace its purchase cost.
+- Added a one-unit reverse check to ordinary town purchases and sales. The planner previews the next market quote and projected holdings, including the weighted purchase cost where available. It can hold a qualifying trade that would immediately reverse on reentry without storing visit history.
 
-- Convert to Trade XP reports success only after Core confirms both the quoted sale and the repurchase. The log records the sale separately and flags incomplete exchanges.
+### Cargo, swaps and liquidity
 
-### Changed
+- Added two independent, additive checks on the next unit. Inventory Saturation Resistance defaults to 10d per 10 weight scaled by the item's share of usable capacity. Market Saturation Resistance defaults to 100% of the estimated bid drop applied to the resale reference. It previews selling the unreserved stack against town stock. Neither check directly authorizes a sale.
+- Replaced the opt-in, single-unit margin swap with a search for **one or more sales to make room for one purchase**. The planner compares expected profit per unit of weight, requotes successive sales and avoids changing the purchase category's price. Equal-weight replacements can qualify. Additional sales can free space toward the cargo threshold within the same opportunity-cost budget.
+- Replaced Enable Margin Swapping with Swap Opportunity Cost. All three stances now default to a 50% opportunity-cost limit. Selective still requires a strong green buy under Vanilla Indicators. Zero disables cargo swaps without disabling ordinary purchases or retries.
+- Separated affordability from opportunity cost. Sale proceeds plus spendable player gold must cover the purchase. A swap can spend or raise cash. The cost test sums potential future sale value forgone across the outgoing units, using a configurable 10% expected sale premium, and compares it with the incoming gain after saturation.
+- Fixed the old capacity branch that could accept a swap before applying the ordinary buy safeguards. The replacement must pass the price signal, margin, category, same-stop, cargo, purchase cap and budget checks. Outgoing goods must be available after reservations and the merchant must be able to pay.
+- Automatic planning can retry sales blocked by merchant gold after independently qualifying purchases replenish the purse. A blocked sale never relaxes purchase criteria. Manual drafts remain single-pass.
 
-- Automatic trade now plans sales, purchases and swaps together before deciding which retained goods to convert. Purchases can fund another attempt at sales blocked by merchant gold. The optimizer combines compatible trades and checks each confirmation against the plan.
+### Purchase records and Trade XP
 
-- Balanced and Aggressive can sell multiple low-margin units to buy one higher-margin item. The combined opportunity cost must fit a single budget. Exchanges can maintain or reduce an existing cargo overload. Automatic swaps require Core to confirm the full exchange.
+- Replaced the whole-stack inference from a missing or zero average with Core's purchase count and average. The planner distinguishes unknown history, tracked units and an untracked remainder. Sales consume tracked units first. A ledger count above physical stock cannot authorize selling nonexistent units.
+- Added Preserve XP, enabled by default. Automatic planning separates the purchased portion when including cheaper untracked units would lower its credited average sale price. Compatible sales share a receipt.
+- Replaced XP Farm's activation purchases with Convert to Trade XP. Buying a few matching goods does not register the existing untracked quantity. Automatic town trading can instead sell and repurchase the eligible remainder once its tracked balance is zero. The round trip costs the spread and earns no guaranteed XP.
+- Changed the default untracked policy from Profit to Convert to Trade XP. Without Tier 1 access all untracked modes use Profit. Conversion respects reservations, category policy, available gold and purchase limits. Restoring existing weight can qualify while overloaded. Additional purchases still need space and pass both saturation checks.
 
-- **Expected Future Sale Premium** defaults to 10% for cargo swaps. Set it to 0 to use the market reference alone. The log includes planned swaps and sample rejected candidates with their inventory, price, saturation and opportunity cost calculations.
+### Execution, manual trading and reports
 
-- **Inventory Saturation Resistance** in Cargo and Swaps raises the profit required to add to large stacks. At the default of 10, an item occupying 20% of usable cargo requires more than 2d profit per 10 weight. Set 0 to disable. It affects purchases and swaps without forcing sales.
-- **Vanilla Indicators** now combines owned profit and market colors in towns. A red market tooltip favors selling any profitable green stack. Balanced usually waits for strong profits, Selective favors expensive markets, and Aggressive accepts smaller gains. Cargo Selectivity Threshold also controls early sales. Custom Thresholds keeps your saved numerical rules.
-- Town purchase ranking, saturation and swaps under Vanilla Indicators use visible quotes and price bands. A fresh reverse quote can stop an eligible trade, including a conversion that would immediately resell. Check [Sale signals] and [Hold] in the log.
-- **Custom Sell Price Threshold** now follows the visible premium for ordinary town sales. At 1.30, a displayed premium of 30% qualifies. With Tier 1, purchased units require an actual offer 30% above average cost. Remaining untracked units use market pricing.
-- **Custom Buy Price Threshold** uses the visible town discount in Vanilla Progression mode. At 0.80, green prices pass the ordinary price check. The planner updates the discount after each transfer and still checks estimated profit, cargo, category rules and spending limits.
-- **Village and caravan trading** in Vanilla Progression starts with profitable tracked sales at Tier 1. Market purchases require a live Tier 2 merchant comparison. Use Auto on a caravan trade screen. Prices from earlier settlement visits are never carried into caravan trades.
-- **Merchant gold** can now trigger a swap in Balanced and Aggressive. The optimizer can buy goods to help the trader pay for a qualifying sale. Swap Opportunity Cost limits overpayment against the sale premium. Set it to 0 to disable swaps.
-- **MCM** separates item categories, pricing, cargo, loot and purchase limits. Food follows the usual sale rules and Core reservations.
-- **Information Access** replaces the separate market and purchase history overrides. Vanilla Progression follows your Trade perks. All Trade Information grants both signals and purchase tracking wherever the comparison exists. Old overrides reset to Vanilla Progression.
-- **Purchase Limits** share one scope. Set maximum units and maximum value independently, with zero disabling each. Both start off so old inactive slider values cannot enable limits. Reapply any previous caps.
-- **Cargo Selectivity Threshold** governs Balanced pricing near capacity. Ordinary buys, sale conflicts and XP conversion share the same marginal price checks.
-- **Balanced trading** can sell cargo to make room for a better buy. The new Swap Opportunity Cost slider replaces the toggle and defaults to 50%. A purchase with 20d of expected profit can give up at most 10d by selling early. Set it to 0 to disable swaps. Selective never forces a swap.
-- **Preserve XP** is now a separate switch, enabled by default. Its old dropdown position selects Convert to Trade XP. Existing Profit and Liquidate choices remain in place. Buying a few matching units cannot make the rest of a stack eligible for Trade XP.
-- With either first Trade perk, Preserve XP can sell purchased units from a mixed stack separately when selling cheaper units would lower the tracked average. Manual drafts stop at the purchased quantity. Before Tier 1, all loot modes use Profit rules.
+- Replaced the separate XP Farm pre-sale pass and free-trade proposal with a coordinated plan for sales, purchases, swaps and optional conversions. The plan tracks cash, merchant funds, cargo and purchase history across projected transfers.
+- Compiles the plan into ordered Core exchanges. Splits and conversions share transactions where available gold and ledger order permit. Mixed exchanges require exact fills. When Core cannot stage optional conversions, it can try the ordinary plan without them. Conversion success requires matching sale and repurchase receipts.
+- Manual Auto now acts on the inventory screen that received the click. Removed the cached active inventory and its Harmony constructor and finalization hooks. Settlement drafts use Core's live reservations in addition to locks and skip items already being transferred.
+- Added manual caravan support. Vanilla Progression gates village and caravan trade on pricing perks. Tier 1 can support profitable tracked sales without a merchant reference. Caravan buys require a live comparison and never reuse an earlier town's data.
+- Manual Auto still prepares a single editable draft. Reports label proposed transfers and explain when Preserve XP stops at the purchased portion. Automatic town entry supports separate receipts and conversion. Manual dry runs leave stock unchanged, so large draft estimates can differ from actual fills.
+- Expanded diagnostics with settlement ID and prosperity, signal and hold decisions, swap costs and rejected sellers, ledger discrepancies, split receipts and conversion outcomes. Automatic reports distinguish confirmed operations from planning estimates.
 
-### Added
+### Engineering and repository tooling
 
-- Manual settlement drafts respect current Core reservations and the food category policy. Caravan drafts skip negative profit rows and log displayed and executable prices for each commodity.
-- **Convert to Trade XP** replaces Price Crush in the same dropdown slot. Automatic town trade can sell and rebuy unreserved goods only with Tier 1 access and a fully untracked remainder. The buy must qualify after permanent sales and saturation. Additional purchases are optional. Conversion spends the spread and requires a later profitable sale for XP.
-- **Aggressive** keeps its regular buy limit near capacity and accepts qualifying profitable sales. Conversion never repurchases tracked units.
-- **Rumor Weight** defaults to 25%. Before Tier 2, Vanilla Progression can rank eligible buys using visible resale rumors. Set 0% to ignore them or 100% for rumor-only ranking estimates where available. Purchase costs and eligibility stay unchanged.
-- Reports show confirmed swaps, split sales and XP conversion costs. Inventory logs distinguish tracked purchases from untracked stock, which can include loot, gifts and production.
-
-### Fixed
-
-- Simulated town prices respond to quantity changes. Market benchmarks remain stable across visits on the same campaign day.
-- Purchase costs now come from the game's ledger. The previous lookup could classify purchased goods as unpriced.
-- Swaps check category, price, expected profit, cargo, buy caps and available gold after reserves. Goods sold to free cargo cannot be bought back during that stop.
+- **Breaking assembly change.** `TradeOptimizerProvider`, `TradingEngine`, `PricingService`, `TradingPatches`, `InventoryVMExtensions`, `TradedItemInfo` and `TradeTransactionReport` are now internal. External callers of public helpers such as `RunOptimization` and `ManualTrigger` cannot rely on those entry points. Removed obsolete setting types and changed enum members. Framework-facing module, MCM and UI types remain discoverable. Trade Optimizer provides no supported standalone API.
+- The provider now implements Core's `ITradeSequenceProvider` and retains automation reporting. It no longer registers an `IPreSellProvider`. Core handles transaction validation and execution. Trade Optimizer owns the decisions about pricing, ledger boundaries and which exchanges to combine.
+- Added [regression coverage](../tests/TradeOptimizer.Tests) for town price boundaries, mixed inventory, weighted cost, cargo swaps, protected funds, reentry checks, sequence construction, receipt matching and release defaults. Several cases use quantities and quotes from campaign logs.
+- Added the [offline trade simulator](../scripts/trade-benchmark/README.md) and [paired results](../scripts/trade-benchmark/results.md). It replays Core settlement exports along seeded routes with independent portfolios for cargo, value, full-dump and lookahead models. The simulator is repository tooling and is excluded from the game build.
+- Recorded [trade mechanics](../docs/trade-mechanics.md), [stance experiments](../docs/trade-stance-experiments.md) and [saturation research](../docs/trade-saturation-experiment.md), including live observations, replay assumptions and limitations. The temporary comparison planner is excluded from the release.
 
 ## [v0.7.0] - 2026-12-16
 

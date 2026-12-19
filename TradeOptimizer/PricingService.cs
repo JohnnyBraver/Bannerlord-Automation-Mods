@@ -7,15 +7,15 @@ using TaleWorlds.Core;
 
 namespace TradeOptimizer
 {
-    public static class PricingService
+    internal static class PricingService
     {
         private static readonly MarketReferenceCache MarketReferences = new MarketReferenceCache();
 
-        public static bool HasTier1Perks() => Settings.Instance?.AllTradeInformation == true || MarketPriceQueries.HasTier1Perks(TradingEngine.WriteLog);
+        internal static bool HasTier1Perks() => Settings.Instance?.AllTradeInformation == true || MarketPriceQueries.HasTier1Perks(TradingEngine.WriteLog);
 
-        public static bool HasTier2Perks() => Settings.Instance?.AllTradeInformation == true || MarketPriceQueries.HasTier2Perks(TradingEngine.WriteLog);
+        internal static bool HasTier2Perks() => Settings.Instance?.AllTradeInformation == true || MarketPriceQueries.HasTier2Perks(TradingEngine.WriteLog);
 
-        public static float GetReferencePrice(
+        internal static float GetReferencePrice(
             InventoryLogic? logic,
             EquipmentElement eqElement,
             ItemRosterElement? rosterElement,
@@ -115,16 +115,16 @@ namespace TradeOptimizer
                 (market?.StringId ?? "", TradingEngine.GetTradeIdentityKey(element), mode, merchantPerk), calculate);
         }
 
-        public static void ClearCache() => MarketReferences.Clear();
+        internal static void ClearCache() => MarketReferences.Clear();
 
-        public static float GetWorldAveragePrice(EquipmentElement equipmentElement)
+        internal static float GetWorldAveragePrice(EquipmentElement equipmentElement)
         {
             if (equipmentElement.Item == null) return 0f;
             return GetMarketReference(null, equipmentElement, PricingReferenceMode.AlwaysGlobal, false,
                 () => MarketPriceQueries.GetTownBuyPriceAverage(equipmentElement) ?? equipmentElement.Item.Value);
         }
 
-        public static float GetLocalCategoryAveragePrice(InventoryLogic? logic, EquipmentElement eqElement)
+        internal static float GetLocalCategoryAveragePrice(InventoryLogic? logic, EquipmentElement eqElement)
         {
             if (logic?.CurrentSettlementComponent is Village) return 0;
             var town = MarketPriceQueries.GetReferenceTown(logic);
@@ -143,7 +143,7 @@ namespace TradeOptimizer
             return eqElement.Item.Value;
         }
 
-        public static float GetTrackedAveragePrice(ItemRosterElement rosterElement) =>
+        internal static float GetTrackedAveragePrice(ItemRosterElement rosterElement) =>
             MarketPriceQueries.GetTrackedAveragePrice(rosterElement, TradingEngine.WriteLog);
     }
 }

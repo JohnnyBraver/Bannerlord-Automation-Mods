@@ -12,8 +12,7 @@ namespace TradeOptimizer
     {
         Sell,
         DirectBuy,
-        MarginSwap,
-        MerchantSwap
+        MarginSwap
     }
 
     internal enum PlannedTradeActionKind
@@ -33,7 +32,6 @@ namespace TradeOptimizer
         SellBuyConflict,
         HerdingLimitExceeded,
         Overburdened,
-        CargoNearLimit,
         StackCountCap,
         StackValueCap,
         BudgetProtection,
@@ -423,6 +421,8 @@ namespace TradeOptimizer
             }
         }
 
+        internal List<string> ManualSplitItems { get; } = new();
+
         public TradeTransactionReport ToTransactionReport()
         {
             var report = new TradeTransactionReport();
@@ -480,7 +480,7 @@ namespace TradeOptimizer
 
         public TradeProposal ToTradeProposal(bool staged = false)
         {
-            bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MerchantSwap || a.Phase == TradePlanPhase.MarginSwap);
+            bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MarginSwap);
             var actions = ToAggregatedActions()
                 .Select(action => new TradeAction(
                     action.EquipmentElement,
@@ -551,8 +551,6 @@ namespace TradeOptimizer
                     return "HerdingLimitExceeded";
                 case TradeBlockReason.Overburdened:
                     return "Overburdened";
-                case TradeBlockReason.CargoNearLimit:
-                    return "CargoNearLimit";
                 case TradeBlockReason.StackCountCap:
                     return "StackLimitExceeded";
                 case TradeBlockReason.StackValueCap:

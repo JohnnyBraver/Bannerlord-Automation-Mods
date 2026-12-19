@@ -10,9 +10,9 @@ using SettlementAutomationCore;
 
 namespace TradeOptimizer
 {
-    public static class TradingPatches
+    internal static class TradingPatches
     {
-        public static void ManualTrigger(SPInventoryVM vm)
+        internal static void ManualTrigger(SPInventoryVM vm)
         {
             const string tag = "[Manual Trade]";
             TradingEngine.WriteLog($"{tag} Triggered");
@@ -75,18 +75,21 @@ namespace TradeOptimizer
                     settlement, logic.GetElementsInRoster(InventoryLogic.InventorySide.PlayerInventory));
                 var tradeContext = TradeContextFactory.Create(MobileParty.MainParty, settlement, logic, sellableItems);
 
-                int initialGold = Hero.MainHero?.Gold ?? 0;
-                var report = TradingEngine.RunOptimization(vm, isSellPhase: true, isBuyPhase: true, tradeContext);
-                
-                int finalGold = Hero.MainHero?.Gold ?? 0;
+                var plan = TradingEngine.PlanOptimization(vm, isSellPhase: true, isBuyPhase: true, tradeContext);
+                var report = plan.ToTransactionReport();
                 string traderName = logic.OtherParty?.Name?.ToString() ?? "Trader";
                 
                 TradingEngine.WriteLog($"{tag} {(settings.SimulationMode ? "Preview" : "Draft")} complete: sold={report.SoldItems.Sum(x => x.Count)}, bought={report.BoughtItems.Sum(x => x.Count)}, pendingDebt={logic.TransactionDebt}d");
 
-                // Show TLDR in-game
-                PrintTradeReport(finalGold, initialGold, report, traderName);
-                
-                // Print cargo after the full run so weight is accurate
+                PrintTradeReport(report, traderName);
+                if (!settings.SimulationMode && plan.ManualSplitItems.Count > 0)
+                {
+                    string message = $"Preserve XP stopped at the purchased units of {string.Join(", ", plan.ManualSplitItems)}. To review the remainder, confirm this draft and reopen trade.";
+                    InformationManager.DisplayMessage(new InformationMessage(message));
+                    TradingEngine.WriteLog($"{tag} {message}");
+                }
+
+                // The player roster still reflects the unconfirmed draft's starting weight.
                 bool isSim = Settings.Instance?.SimulationMode ?? false;
                 if (report.SoldItems.Count > 0 || report.BoughtItems.Count > 0)
                     PrintCargoStatus(isSim);
@@ -101,14 +104,14 @@ namespace TradeOptimizer
             }
         }
 
-        public static void PrintTradeReport(int finalGold, int initialGold, TradeTransactionReport report, string traderName)
+        private static void PrintTradeReport(TradeTransactionReport report, string traderName)
         {
             bool isSim = Settings.Instance?.SimulationMode ?? false;
-            string simPrefix = isSim ? "[Simulation] " : "";
+            string simPrefix = isSim ? "[Simulation] " : "[Draft] ";
 
             if (report.SoldItems.Count == 0 && report.BoughtItems.Count == 0)
             {
-                string noTradeMsg = $"{simPrefix}Trade Optimizer: Visited {traderName} - No profitable trades found.";
+                string noTradeMsg = $"{simPrefix}Trade Optimizer: No eligible trades in this pass at {traderName}.";
                 InformationManager.DisplayMessage(new InformationMessage(noTradeMsg));
                 TradingEngine.WriteLog(noTradeMsg);
                 return;
@@ -144,7 +147,7 @@ namespace TradeOptimizer
                 InformationManager.DisplayMessage(new InformationMessage(saleHeader, Color.FromUint(0x40FF40FF))); // Green
                 TradingEngine.WriteLog(saleHeader);
 
-                string soldLabel = isSim ? "  Would sell: " : "  Sold: ";
+                string soldLabel = isSim ? "  Would sell: " : "  Sell: ";
                 var soldList = report.SoldItems.Select(s => $"{s.Count}x {s.Name} (+{s.Gold}d)");
                 string soldMsg = soldLabel + string.Join(", ", soldList);
                 InformationManager.DisplayMessage(new InformationMessage(soldMsg));
@@ -175,7 +178,7 @@ namespace TradeOptimizer
                 InformationManager.DisplayMessage(new InformationMessage(buyHeader, Color.FromUint(0xFF9900FF))); // Amber
                 TradingEngine.WriteLog(buyHeader);
 
-                string buyLabel = isSim ? "  Would buy: " : "  Bought: ";
+                string buyLabel = isSim ? "  Would buy: " : "  Buy: ";
                 var boughtList = report.BoughtItems.Select(b => $"{b.Count}x {b.Name} (-{b.Gold}d)");
                 string buyMsg = buyLabel + string.Join(", ", boughtList);
                 InformationManager.DisplayMessage(new InformationMessage(buyMsg));
@@ -187,13 +190,13 @@ namespace TradeOptimizer
         /// Prints final cargo capacity status. Call this only AFTER all automation phases have
         /// completed so the weight reading reflects the final inventory state.
         /// </summary>
-        public static void PrintCargoStatus(bool isSim = false)
+        private static void PrintCargoStatus(bool isSim = false)
         {
             if (TaleWorlds.CampaignSystem.Party.MobileParty.MainParty == null) return;
             float curWeight = GetRosterWeight(TaleWorlds.CampaignSystem.Party.MobileParty.MainParty.ItemRoster);
             float capacity = TaleWorlds.CampaignSystem.Party.MobileParty.MainParty.InventoryCapacity;
             int pct = (int)Math.Round((curWeight / capacity) * 100);
-            string cargoLabel = isSim ? "  Current cargo" : "  Cargo";
+            string cargoLabel = isSim ? "  Current cargo" : "  Cargo before confirmation";
             string cargoMsg = $"{cargoLabel}: {(int)curWeight} / {(int)capacity} capacity ({pct}%)";
             InformationManager.DisplayMessage(new InformationMessage(cargoMsg));
             TradingEngine.WriteLog("  " + cargoMsg.Trim());

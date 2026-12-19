@@ -7,6 +7,15 @@ namespace TradeOptimizer.Tests
     public class TradeOptimizerSafetyTests
     {
         [Fact]
+        public void TradingImplementationIsInternalToThePlugin()
+        {
+            foreach (var type in new[] { typeof(TradeOptimizerProvider), typeof(TradingEngine),
+                typeof(PricingService), typeof(TradingPatches), typeof(TradeTransactionReport),
+                typeof(TradedItemInfo), typeof(InventoryVMExtensions) })
+                Assert.False(type.IsVisible, type.FullName);
+        }
+
+        [Fact]
         public void ValueSliderSnapsAndClamps()
         {
             Assert.Equal(0, TradeSettingSteps.ValueLimit(0));
@@ -36,13 +45,21 @@ namespace TradeOptimizer.Tests
 
 
         [Fact]
-        public void TradingEngine_UsesBalancedMarginSwapping()
+        public void TradingEngine_AllStancesRespectSwapControl()
         {
             string source = ReadSource("TradeOptimizer", "TradePlanner.cs");
             string evaluator = ReadSource("TradeOptimizer", "TradeBuyCandidateEvaluator.cs");
 
             Assert.Contains("bool marginSwappingEnabled = settings.EnableMarginSwapping;", source);
-            Assert.False(new Settings { SwapOpportunityCostPercent = 0 }.EnableMarginSwapping);
+            var settings = new Settings();
+            for (int i = 0; i < 3; i++)
+            {
+                settings.TradingStanceDropdown.SelectedIndex = i;
+                settings.SwapOpportunityCostPercent = 50;
+                Assert.True(settings.EnableMarginSwapping);
+                settings.SwapOpportunityCostPercent = 0;
+                Assert.False(settings.EnableMarginSwapping);
+            }
             Assert.Contains("SwapCandidateSet.Empty", source);
             Assert.Contains("FindWorstOwnedSwapCandidates", source);
             Assert.Contains("TradeBlockReason.Overburdened", evaluator);
@@ -185,18 +202,18 @@ namespace TradeOptimizer.Tests
         }
 
         [Fact]
-        public void SharedPriceChecksUseFullnessAndRespectPolicy()
+        public void CustomThresholdsUseTheSameLimitsAtAnyFullness()
         {
             Assert.Equal(TradeBlockReason.None, TradeCandidatePolicy.BuyPrice(70, 100, TradingStance.Balanced,
-                false, .8f, 50, null, null));
-            Assert.Equal(TradeBlockReason.CargoNearLimit, TradeCandidatePolicy.BuyPrice(70, 100, TradingStance.Balanced,
-                true, .8f, 50, null, null));
+                false, .8f, null, null));
+            Assert.Equal(TradeBlockReason.None, TradeCandidatePolicy.BuyPrice(70, 100, TradingStance.Balanced,
+                true, .8f, null, null));
             var settings = new Settings();
-            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 126, 100, null, strong: true));
+            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 126, 100, null));
             Assert.False(TradeCandidatePolicy.SellPrice(settings, false, 126, 100, 0));
             settings.PricingPolicyDropdown.SelectedIndex = 1;
-            Assert.False(TradeCandidatePolicy.SellPrice(settings, true, 126, 100, null, strong: true));
-            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 200, 100, null, strong: true));
+            Assert.False(TradeCandidatePolicy.SellPrice(settings, true, 126, 100, null));
+            Assert.True(TradeCandidatePolicy.SellPrice(settings, true, 130, 100, null));
         }
 
         private static string FindRepoRoot()

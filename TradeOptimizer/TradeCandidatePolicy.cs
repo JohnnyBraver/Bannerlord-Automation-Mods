@@ -126,9 +126,8 @@ namespace TradeOptimizer
         internal static bool CanConvert(int? purchased) => purchased == 0;
 
         // One marginal price check for ordinary buys, sale conflicts and round trips.
-        // A funded merchant swap instead checks the combined margin of both legs.
         internal static TradeBlockReason BuyPrice(int price, float reference, TradingStance stance,
-            bool nearLimit, float factor, float goodLimit, int? band, int? discount,
+            bool nearLimit, float factor, int? band, int? discount,
             float saturation = 0)
         {
             if (price <= 0 || reference <= 0) return TradeBlockReason.PriceThreshold;
@@ -139,8 +138,6 @@ namespace TradeOptimizer
             }
             else
             {
-                if ((stance == TradingStance.Balanced && nearLimit) && price > goodLimit)
-                    return TradeBlockReason.CargoNearLimit;
                 if (!PassesBuyPriceThreshold(price, reference, factor, discount))
                     return TradeBlockReason.PriceThreshold;
             }
@@ -149,13 +146,13 @@ namespace TradeOptimizer
         }
 
         internal static bool SellPrice(Settings settings, bool tracked, int price, float reference,
-            int? premium, bool strong = false)
+            int? premium)
         {
             if (!settings.VanillaIndicators)
                 return PassesSellPriceThreshold(price, reference,
-                    strong ? settings.GoodSellThreshold : settings.SellPriceThresholdFactor, strong ? null : premium);
-            if (!tracked) return !strong && price > 0 && premium > 0;
-            return VanillaSignals.AcceptSale(strong ? TradingStance.Balanced : settings.Stance, reference, price);
+                    settings.SellPriceThresholdFactor, premium);
+            if (!tracked) return price > 0 && premium > 0;
+            return VanillaSignals.AcceptSale(settings.Stance, reference, price);
         }
 
         public static bool PassesBuyPriceThreshold(int currentPrice, float averagePrice, float buyPriceThresholdFactor,
@@ -176,11 +173,13 @@ namespace TradeOptimizer
             return currentPrice >= (decimal)referencePrice * (decimal)sellPriceThresholdFactor;
         }
 
-        internal static bool PrioritizeProfitableSale(TradingStance stance, int? purchased, int sold, float cost, int quote)
+        internal static bool PreferStaticSale(TradingStance stance, bool vanilla, bool pressure,
+            bool tracked, float cost, int quote)
         {
-            // The snapshot only supplies purchase history after Tier 1.
-            return stance == TradingStance.Aggressive && purchased.GetValueOrDefault() > sold
-                && cost > 0 && quote > cost;
+            if (stance == TradingStance.Selective) return false;
+            if (tracked && stance == TradingStance.Aggressive) return cost > 0 && quote > cost;
+            // Balanced tracked sales already passed the strong vanilla profit band.
+            return pressure || (tracked && vanilla);
         }
 
         private static HashSet<ItemObject> GetCraftingMaterialItems()

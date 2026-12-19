@@ -52,12 +52,10 @@ namespace TradeOptimizer.Tests
             input.CurrentPrice = 53;
             input.AveragePrice = 100;
             input.BuyPriceThresholdFactor = 1.25f;
-            input.GoodBuyLimit = 99;
             input.BuyBand = 0;
             Assert.False(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
             input.BuyBand = 1;
             Assert.False(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
-            input.GoodBuyLimit = 10;
             input.BuyPriceThresholdFactor = 0.5f;
             input.BuyBand = 2;
             Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
@@ -99,8 +97,7 @@ namespace TradeOptimizer.Tests
             input.AveragePrice = 60;
             input.Stance = TradingStance.Balanced;
             input.CargoFullness = 0.95f;
-            input.GoodBuyLimit = 30;
-            Assert.Equal(TradeBlockReason.CargoNearLimit, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
         }
 
         [Fact]
@@ -252,17 +249,17 @@ namespace TradeOptimizer.Tests
         [InlineData(TradingStance.Selective, 3, 0, 11, false)]
         public void SalePriorityRequiresRemainingProfitablePurchases(TradingStance stance, int? bought, int sold, int quote, bool expected)
         {
-            Assert.Equal(expected, TradeCandidatePolicy.PrioritizeProfitableSale(stance, bought, sold, 10, quote));
+            Assert.Equal(expected, TradeCandidatePolicy.PreferStaticSale(stance, false, false, bought > sold, 10, quote));
         }
 
         [Fact]
-        public void AggressiveKeepsNormalBuyLimitAndProtectionsNearCapacity()
+        public void CustomBuysKeepNormalLimitAndProtectionsNearCapacity()
         {
             var input = ViableInput();
             input.CargoFullness = 0.95f;
             input.CurrentPrice = 75;
             input.Stance = TradingStance.Balanced;
-            Assert.Equal(TradeBlockReason.CargoNearLimit, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
             input.Stance = TradingStance.Aggressive;
             Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
             input.CurrentPrice = 81;
@@ -278,6 +275,7 @@ namespace TradeOptimizer.Tests
         [Theory]
         [InlineData(TradingStance.Balanced)]
         [InlineData(TradingStance.Aggressive)]
+        [InlineData(TradingStance.Selective)]
         public void Evaluate_MarginSwapRequiresExplicitBetterSwapCandidate(TradingStance stance)
         {
             var input = ViableInput();
@@ -328,22 +326,26 @@ namespace TradeOptimizer.Tests
             Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
         }
 
-        [Fact]
-        public void ExchangePurchasesCanExceedPriceThresholdButKeepHardLimits()
+        [Theory]
+        [InlineData(TradingStance.Balanced)]
+        [InlineData(TradingStance.Aggressive)]
+        [InlineData(TradingStance.Selective)]
+        public void MakingRoomCannotWaiveOrdinaryPurchaseThresholds(TradingStance stance)
         {
             var input = ViableInput();
-            input.FundingSale = true;
-            input.CurrentPrice = 105;
-            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
+            input.Stance = stance;
             input.FreeCargo = 0;
-            Assert.Equal(TradeBlockReason.Overburdened, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
-            input.FreeCargo = 100;
-            input.CurrentBalance = 100;
-            Assert.Equal(TradeBlockReason.BudgetProtection, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
-            input.CurrentBalance = 105;
-            input.MaxStackSizeToBuy = 1;
-            input.BoughtSoFar = 1;
-            Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.MarginSwappingEnabled = input.SwapCandidateAvailable = true;
+            input.SwapFreedCargo = input.ItemWeight;
+            input.ProfitDensity = 10;
+            input.SwapProfitDensity = 1;
+            input.CurrentPrice = 81;
+            Assert.Equal(TradeBlockReason.PriceThreshold, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
+            input.CurrentPrice = 75;
+            input.BuyBand = 1;
+            Assert.Equal(stance != TradingStance.Selective, TradeBuyCandidateEvaluator.Evaluate(input).RequiresSwap);
+            input.BuyBand = 2;
+            Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).RequiresSwap);
         }
 
         private static TradeBuyCandidateInput ViableInput()
@@ -366,7 +368,6 @@ namespace TradeOptimizer.Tests
                 Stance = TradingStance.Selective,
                 CargoFullness = 0.25f,
                 CargoLimitThreshold = 0.90f,
-                GoodBuyLimit = 70f,
                 PurchaseLimitScope = BuyCapMode.PerVisit,
                 CurrentlyOwned = 0,
                 VisitSpentSoFar = 0,

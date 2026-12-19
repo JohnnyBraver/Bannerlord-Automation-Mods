@@ -4,7 +4,7 @@ See [Inventory saturation experiments and field observations](trade-saturation-e
 
 See [Trading stance experiments](trade-stance-experiments.md) for the proposed travel assumptions, Amitatys estimates and open questions about player-visible signals. The economic parameter sweeps remain exploratory. The implemented signal rules are below.
 
-Scope covers Trade Optimizer 0.8.0, Settlement Automation Core 0.7.1 and the local Native v1.5.7 installation. The vanilla findings below come from inspecting TaleWorlds.CampaignSystem.dll and TaleWorlds.CampaignSystem.ViewModelCollection.dll. Method names are included so a maintainer can recheck the installed assemblies with ILSpy after an update. The numerical experiment uses synthetic markets. The draft indicator still needs a live campaign check.
+Scope covers Trade Optimizer 1.0.0, Settlement Automation Core 0.7.1 and the local Native v1.5.7 installation. The vanilla findings below come from inspecting TaleWorlds.CampaignSystem.dll and TaleWorlds.CampaignSystem.ViewModelCollection.dll. Method names are included so a maintainer can recheck the installed assemblies with ILSpy after an update. The numerical experiment uses synthetic markets. The draft indicator still needs a live campaign check.
 
 ## Information available to a trader
 
@@ -45,7 +45,7 @@ Custom Thresholds retains a separate numerical reference.
 
 * With Tier 2, it uses InventoryLogic.GetAveragePriceFactorItemCategory with either Tier 2 perk. A missing table falls back to averaging the other towns' factors. Multiply by item value and the neutral buy multiplier from the game model to get an unrounded denar reference. Executable quotes still include the player's spread, so a green item can fail the profit check.
 * Before Tier 2 the custom policy divides the player's sell quote by one plus the exact tooltip deviation for an estimated resale reference. It still uses that estimate for profit, ranking and thresholds within the neutral range. Applying the buy multiplier to this reference previously required the discount to cover the trading spread as well. For example, a 75 sell quote at −25% gives a 100 reference. An 85 buy now passes the 0.80 price check and has 15 of estimated margin.
-* [TownPriceSignals](../TradeOptimizer/TownPriceSignals.cs) drives custom town buy and market sell thresholds and sell/buy conflicts at every perk level. Cache the other towns' neutral price sum for one pass, then include the current simulated neutral price in both the numerator and world mean. Check both strict boundaries before rounding like ItemMenuVM. A green 20% passes 0.80. Exactly −20% is neutral. Above 0.80, a non-green quote can still qualify against the existing market reference. On sale, exactly +30% is neutral. A visible 30% premium passes 1.30 even if the actual payout falls below 130% of the estimated market reference. Below 1.30 a quote without a visible premium can still qualify against that reference. Recheck after each unit. The separate Balanced Good Buy limit, XP conversion, exchange purchases, villages and caravans retain their own rules. See the [Marunath cases](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs).
+* [TownPriceSignals](../TradeOptimizer/TownPriceSignals.cs) drives custom town buy and market sell thresholds and sell/buy conflicts at every perk level. Cache the other towns' neutral price sum for one pass, then include the current simulated neutral price in both the numerator and world mean. Check both strict boundaries before rounding like ItemMenuVM. A green 20% passes 0.80. Exactly −20% is neutral. Above 0.80, a non-green quote can still qualify against the existing market reference. On sale, exactly +30% is neutral. A visible 30% premium passes 1.30 even if the actual payout falls below 130% of the estimated market reference. Below 1.30 a quote without a visible premium can still qualify against that reference. Recheck after each unit. XP conversion, villages and caravans retain their own rules. See the [Marunath cases](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs).
 * Same-day reference caching stabilizes benchmarks across visits while marginal quotes can change. The Tier 2 cache key is separate so a new perk takes effect immediately.
 * Core's [PlayerMarketPricing](../SettlementAutomationCore/Transactions/PlayerMarketPricing.cs) remains available to other consumers.
 
@@ -65,7 +65,7 @@ VillageMarketData.GetPrice uses the trade-bound town's category data with villag
 
 For a caravan, use Auto in the open trade screen. Helpers.InventoryScreenHelper.OpenTradeWithCaravanOrAlleyParty installs a caravan listener with its own purse. SPItemVM.UpdateProfitType requires Settlement.CurrentSettlement to be a village or fortification for merchant rows. InventoryLogic.InitializeCategoryAverages also returns early without a settlement. The checks depend on the encounter, so a caravan with that live comparison can use it. No previous settlement estimates are stored for caravans. In an open-road encounter without that table, Tier 1 sales still work. ItemMenuVM can show a separate colored tooltip using the nearest town. The tooltip alone does not activate market trades. Check the [Caravan] log line for settlement, colored rows, category averages and available gold when testing.
 
-When a merchant lacks gold for an eligible sale, Balanced and Aggressive can buy other goods to cover the shortfall. The allowed overpayment is Swap Opportunity Cost times the sale quote's premium above the market reference. The combined trade must retain a positive premium. Zero disables both types of swap. The planner rechecks quantities, caps, budget, available cargo and each new quote. Funding excludes animals and the category being sold. It uses a greedy search and can miss a better combination. A failed partial purchase draft is reversed. Core validates automatic exchanges against exact quantities, price totals and both parties' net funds before confirmation. This happens in the ordinary trading pass, outside first-stage split sales and repurchases. The linked trade and its reversal still need live validation.
+When a merchant cannot pay for the next eligible unit, the planner records that stack and moves on. It does not buy goods to cover the shortfall. After independently qualifying purchases, staged automatic planning retries just the blocked stacks at their new quotes and available gold. It stops when a retry sells nothing, no purchases occur, or the shared planning limits are reached (eight passes and 1,000 buy iterations). Manual drafts use one pass. Setting Swap Opportunity Cost to zero still permits automatic retries after ordinary purchases.
 
 ## Drafts, purchase history and XP
 
@@ -81,11 +81,17 @@ For a completed trade sale of Q units for T denars, let K be min(Q, tracked coun
 
 The planner reads history for items in the player's inventory. It does not look up absent stacks to choose a purchase. Consumption can leave a ledger count greater than the quantity still held. The extra units cannot be sold, but the full recorded count can affect the projected average used to veto an immediate reversal after buying more.
 
+### Stable plugin boundary
+
+Trade Optimizer 1.0 starts with MCM ID `TradeOptimizer_v1_0`. The earlier file is left alone. Keep this ID and dropdown index meanings stable for compatible updates. The supported integration is through Core provider registration. Trade Optimizer offers no standalone programming API. Bannerlord, UIExtenderEx and MCM need discoverable module, UI and settings types. The planner, pricing, reports and provider implementation remain internal.
+
+Auto-trade on Settlement Entry controls the Core provider. Switching it off leaves the manual Auto button available. One click adds to the open draft without confirming anything. Preserve XP reports when it stops at the purchased prefix. Confirming and reopening allows another assessment. Only automatic town entry supports coordinated receipts and XP conversion. A manual dry run leaves stock unchanged, so its totals can differ from a draft with moving prices.
+
 ### One operation per automatic visit
 
 [TradeMarketSnapshot](../TradeOptimizer/TradePlanningModels.cs) records physical quantities and full purchase history when Tier 1 access permits it. A failed lookup remains unknown. Only a successful lookup can establish zero tracked units. Consumption can leave more recorded purchases than owned units.
 
-1. [TradePlanner](../TradeOptimizer/TradePlanner.cs) simulates permanent trades on cloned rosters. It takes eligible sales first, then ranks purchases and builds swaps. A merchant funding purchase can accompany a sale. Every sale, including each unit of a swap, updates one cargo position. Its tracked prefix records actual marginal proceeds. Ordinary trades cannot reverse direction on the same stack.
+1. [TradePlanner](../TradeOptimizer/TradePlanner.cs) simulates permanent trades on cloned rosters. It takes eligible sales first, then ranks purchases and builds swaps. Purchases replenish the merchant�s purse for any later retry. Every sale, including each unit of a swap, updates one cargo position. Its tracked prefix records actual marginal proceeds. Ordinary trades cannot reverse direction on the same stack.
 2. Purchases can restore the merchant's ability to pay. Retry only sales blocked by that purse, stopping on no progress or after eight passes. The ordinary buy loop shares its 1,000 iteration guard across passes. These are work limits in the optimizer. Core has no fixed transaction count for free trade.
 3. [TradeOptimizerProvider](../TradeOptimizer/TradeOptimizerProvider.cs) evaluates **Convert to Trade XP** on retained inventory. A mixed stack becomes eligible only after independent permanent sales exhaust its purchase ledger. Selling tracked goods just to convert them is never a goal. A swap can permanently give up untracked units. Only retained units can acquire a new cost basis.
 4. [TradeOperation](../TradeOptimizer/TradeOperation.cs) compiles quantities and gold into exact vanilla transfer histories. Core stages them before confirmation. The optimizer's continuation issues no additional orders. Simulation previews trades without submitting orders.
@@ -153,7 +159,7 @@ Regression case from Amitatys: sell 54 clay for 640d and repurchase 54 for 765d 
 
 For ordinary town trades, the planner previews one unit of stock movement and asks whether a fresh trade would reverse it. The draft's undo price can refund the original transfer, so the preview queries the market directly. After a sale the buy test includes saturation at the remaining quantity. After a purchase the tracked sale test includes the projected weighted purchase average, excluding untracked units. A qualifying reversal stops that direction and logs the quotes under `[Hold]`. This uses no visit history. Explicit liquidation, staged XP conversion and limits that reset per transaction can still change what is possible on another visit.
 
-Vanilla Indicators is the default. The Trading Stance dropdown changes the signal requirements without rewriting any sliders. Pricing Policy switches to Custom Thresholds to use the four saved multipliers. The Information Access dropdown independently selects Vanilla Progression or All Trade Information.
+Vanilla Indicators is the default. The Trading Stance dropdown changes the signal requirements without rewriting any sliders. Pricing Policy switches to Custom Thresholds to use the two saved multipliers. The Information Access dropdown independently selects Vanilla Progression or All Trade Information.
 
 ### Vanilla Indicators in towns
 
@@ -165,7 +171,7 @@ Vanilla Indicators is the default. The Trading Stance dropdown changes the signa
 | Balanced | Cheap or very cheap | Very cheap |
 | Aggressive | Cheap or very cheap | Cheap or very cheap |
 
-For purchased units with Tier 1, **Pressure** means sell only at or above Cargo Selectivity Threshold. Recheck after each unit. The table decides eligibility before reserves, funding and reversal checks.
+For purchased units with Tier 1, **Pressure** means sell only at or above Cargo Selectivity Threshold. Recheck after each unit. The table decides eligibility before reserves, merchant gold and reversal checks.
 
 | Stance and owned profit | Very cheap | Cheap | Ordinary | Expensive | Very expensive |
 |---|---|---|---|---|---|
@@ -176,13 +182,13 @@ For purchased units with Tier 1, **Pressure** means sell only at or above Cargo 
 | Balanced, green | Hold | Hold | Pressure | Sell | Sell |
 | Aggressive, green | Hold | Pressure | Sell | Sell | Sell |
 
-A red **market** tooltip favors selling any green profit. A red or neutral **owned** band never authorizes an ordinary tracked sale. At Amitatys the game rounds Flax cost 8.63 to 9, making 11 green. Raw Silk at 28 on rounded cost 22 is strong green. Without purchase evidence ordinary town sales require the red premium. Explicit liquidation, merchant funding and swaps retain their own rules. Vanilla cargo swaps require a positive profit band for tracked units. Static village and caravan quotes still follow their separate merchant rules.
+A red **market** tooltip favors selling any green profit. A red or neutral **owned** band never authorizes an ordinary tracked sale. At Amitatys the game rounds Flax cost 8.63 to 9, making 11 green. Raw Silk at 28 on rounded cost 22 is strong green. Without purchase evidence ordinary town sales require the red premium. Explicit liquidation and swaps retain their own rules. Vanilla cargo swaps require a positive profit band for tracked units. Static village and caravan quotes still follow their separate merchant rules.
 
 **Authorization and stabilization.** A visible signal authorizes an ordinary trade. The precise one-unit reverse preview may stop it, never start it or move it up the ranking. Only block for a reverse price signal the same stance would accept at projected stock and cargo pressure. A hidden 19% discount with no visible buy band cannot block a sale. For XP conversion check the new receipt against the restored market before submitting either leg. Inspect [Sale signals] for initial eligibility, [Hold] for a veto and Core confirmations for execution. Test reentry with the same settings. Changing stance can legitimately trigger new actions.
 
 Purchase Limit Scope applies to both Maximum Units per Item and Maximum Value per Item. Zero disables each independently. Per Visit counts purchases and repurchases during the plan. Total Inventory values the projected stack at the current buy quote. Neither limit forces a sale or changes purchase priority.
 
-[TradeCandidatePolicy](../TradeOptimizer/TradeCandidatePolicy.cs) checks the same marginal price, positive margin and current cargo fullness for purchases, conflicting sales and XP conversion. Merchant funding uses the combined margin instead and retains inventory, gold and cargo limits.
+[TradeCandidatePolicy](../TradeOptimizer/TradeCandidatePolicy.cs) checks the same marginal price, positive margin and current cargo fullness for purchases, conflicting sales and XP conversion.
 
 ### Inventory Saturation Resistance
 
@@ -194,7 +200,7 @@ For each additional unit, require estimated resale margin above `resistance × m
 
 The default of 100% uses the full dump from the [benchmark](trade-saturation-experiment.md). At towns, preview selling every unreserved unit of that item against the opening market. Update the quantity as the draft changes. A drop from 30d to 15d adds 16d to the required margin at a 32d reference, 8d at 50% or 32d at 200%. Zero restores cargo-only behavior. Villages and caravans keep cargo resistance alone. The reverse purchase check uses the projected post-sale market to represent a fresh visit.
 
-Subtract the combined amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks only cargo saturation after permanent sales and before the temporary sale because it restores the same quantity. Any additional purchases face both checks. Reports retain actual prices.
+Subtract the combined amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks only cargo saturation after permanent sales and before the temporary sale because it restores the same quantity. Any additional purchases face both checks. Reports retain actual prices.
 
 ### Cargo swap valuation
 
@@ -202,7 +208,7 @@ Read `[Swap seller skipped]` alongside `[Swap Evaluation]`. The first example fo
 
 At Pen Cannoc on 2026-12-19 at 09:20:53, 146 of 224 untracked Grain sold for 1,190d in swaps. Conversion failed the buy threshold both before the swaps and on reentry with 78 Grain. The original log cannot establish the exact seller veto at 78. The planner now evaluates the 70 unreserved units remaining after swaps. The reentry quote was 10d against an 8d estimate, so this case still offers no conversion. Selling those units frees cargo but earns no purchase-ledger profit on them.
 
-When a qualifying unit will not fit, Balanced and Aggressive can exchange several units from one or more stacks for it. A party already above the usable limit can replace equal weight. Only the weight of the new purchase needs covering in that case. Ordinary purchases cannot deepen the deficit.
+When a qualifying unit will not fit, all three stances can exchange several units from one or more stacks for it. A party already above the usable limit can replace equal weight. Only the weight of the new purchase needs covering in that case. Ordinary purchases cannot deepen the deficit.
 
 The planner takes the lowest remaining profit per weight first and requotes each subsequent unit against simulated stock. It prefers to release additional cargo toward the Cargo Selectivity Threshold while the entire group fits the same opportunity-cost budget. Each seller must improve profit density, respect reserves and pass the reversal check. The merchant must afford the sales and player funds after sales must cover the buy. Sale proceeds alone need not fund it. This greedy search considers one stack per category and excludes the purchase category to avoid changing its quote. It can miss combinations. A valid single-unit swap can still qualify when a larger group fails.
 
@@ -216,12 +222,8 @@ The [Swap Evaluation] log records every planned pair and the first block per ite
 
 ### Custom Thresholds
 
-| Stance | Sale that also qualifies as a buy | Normal purchases near capacity | Swaps |
-|---|---|---|---|
-| Balanced (default) | Hold unless Good Sell or cargo threshold reached | Good Buy also required | Yes |
-| Selective | Hold | Ordinary buy limit | No |
-| Aggressive | Also prioritize qualifying tracked units above cost with Tier 1 | Ordinary buy limit | Yes |
+One buy multiplier and one sell multiplier apply at every cargo level. The former Good Buy ceiling affected Balanced purchases, conversions and reversal checks. The former Good Sell override only resolved conflicts outside towns. Neither slider remains.
 
-In Custom Thresholds, Aggressive changes how competing actions are resolved. It preserves the configured ordinary sell threshold. For example, at 100 cost a 110 sale fails 1.30. Lowering the sell slider to 1.10 allows that margin. The sliders alone cannot express priority limited to profitable tracked units. More turnover can realize XP sooner or sacrifice a better later margin. Measure credited profit per campaign day alongside cash, spread costs and cargo use.
+In towns the reverse preview can veto a sale in every stance. At static merchants, if both sides qualify, Selective holds. Balanced can sell under cargo pressure. Aggressive favors a profitable tracked sale and otherwise requires cargo pressure for untracked goods. Each sale must first pass the ordinary threshold. All stances can swap cargo. Under Vanilla Indicators, Selective still needs a strong green purchase signal.
 
 Liquidate remains an explicit exception. Food follows the selected category policy and ordinary sale rules. Zero swap opportunity cost disables swaps. The planner retains budget, cargo, category, same-stop exclusion and buy caps. See [candidate tests](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs) and [test instructions](testing.md).

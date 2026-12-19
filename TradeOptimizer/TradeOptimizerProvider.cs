@@ -13,7 +13,7 @@ using SettlementAutomationCore.Transactions;
 
 namespace TradeOptimizer
 {
-    public class TradeOptimizerProvider : ITradeSequenceProvider, IAutomationReportProvider
+    internal sealed class TradeOptimizerProvider : ITradeSequenceProvider, IAutomationReportProvider
     {
         public string ProviderName => "TradeOptimizer";
 
@@ -211,7 +211,7 @@ namespace TradeOptimizer
         private static IEnumerable<RoundTripQuote> PlanRoundTrips(TradeContext context, TradePlan plan)
         {
             var settings = Settings.Instance;
-            if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement ||
+            if (settings == null || !settings.ModEnabled ||
                 !context.Settlement.IsTown || !PricingService.HasTier1Perks() ||
                 settings.LootHandling != LootHandlingMode.ConvertToTradeXp ||
                 Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay) yield break;
@@ -284,7 +284,7 @@ namespace TradeOptimizer
                 float pressure = TradeCandidatePolicy.SaturationCost(settings.InventorySaturationResistance,
                     retained, item.Weight, capacity);
                 var reason = TradeCandidatePolicy.BuyPrice(price, reference, settings.Stance, nearLimit,
-                    settings.BuyPriceThresholdFactor, reference * settings.GoodBuyThreshold, vanilla?.Market(element, preview: market),
+                    settings.BuyPriceThresholdFactor, vanilla?.Market(element, preview: market),
                     vanilla == null ? signals.GetDiscount(element, market.GetPrice(element, null!, false, null!)) : null, saturation: pressure);
                 if (reason != TradeBlockReason.None)
                 {
@@ -438,7 +438,7 @@ namespace TradeOptimizer
         private static TradePlan? Analyze(TradeContext context, bool staged)
         {
             var settings = Settings.Instance;
-            if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement)
+            if (settings == null || !settings.ModEnabled)
                 return null;
 
             if (!TradeCandidatePolicy.AllowsMarket(context.Settlement.IsVillage, false,
@@ -488,13 +488,11 @@ namespace TradeOptimizer
 
         private static void ReportSwaps(TradePlan plan, Settlement settlement)
         {
-            var swaps = plan.Actions.Where(a => a.Phase == TradePlanPhase.MarginSwap || a.Phase == TradePlanPhase.MerchantSwap).ToList();
+            var swaps = plan.Actions.Where(a => a.Phase == TradePlanPhase.MarginSwap).ToList();
             if (swaps.Count == 0) return;
             string Describe(PlannedTradeActionKind kind) => string.Join(", ", swaps.Where(a => a.Kind == kind)
                 .Select(a => $"{a.Quantity}x {a.ItemName}"));
-            string message = swaps.All(a => a.Phase == TradePlanPhase.MerchantSwap)
-                ? $"[Merchant Swap] {settlement.Name}: bought {Describe(PlannedTradeActionKind.Buy)} and sold {Describe(PlannedTradeActionKind.Sell)}."
-                : $"[Margin Swap] {settlement.Name}: sold {Describe(PlannedTradeActionKind.Sell)} to buy {Describe(PlannedTradeActionKind.Buy)}.";
+            string message = $"[Margin Swap] {settlement.Name}: sold {Describe(PlannedTradeActionKind.Sell)} to buy {Describe(PlannedTradeActionKind.Buy)}.";
             TradingEngine.WriteLog(message);
             if (AutomationRegistry.ReportsEnabled)
                 InformationManager.DisplayMessage(new InformationMessage(message));

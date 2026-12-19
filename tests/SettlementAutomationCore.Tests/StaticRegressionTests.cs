@@ -61,7 +61,11 @@ namespace SettlementAutomationCore.Tests
 
             Assert.DoesNotContain("ModEnabled", ExtractMethod(equipmentEngine, "OptimizeEquipment"));
             Assert.DoesNotContain("ModEnabled", ExtractMethod(tradePatches, "ManualTrigger"));
-            Assert.DoesNotContain("ModEnabled", ExtractMethod(tradingEngine, "RunOptimization"));
+            string manual = ExtractMethod(tradePatches, "ManualTrigger");
+            Assert.Contains("TradingEngine.PlanOptimization(", manual);
+            Assert.DoesNotContain("DoneLogic(", manual);
+            Assert.DoesNotContain("PlanSequence(", manual);
+            Assert.DoesNotContain("ModEnabled", ExtractMethod(tradingEngine, "PlanOptimization"));
             Assert.Contains("RequestOptimization(OptimizationTrigger.Manual)", craftingPatches);
         }
 

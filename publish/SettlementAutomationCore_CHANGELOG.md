@@ -2,7 +2,7 @@
 
 ## [v0.7.1] - Unreleased
 
-Required by Trade Optimizer v0.8.0. The existing single-transaction provider interface remains available.
+Required by Trade Optimizer v1.0.0. The existing single-transaction provider interface remains available.
 
 - Settlement exports now include town prosperity.
 
