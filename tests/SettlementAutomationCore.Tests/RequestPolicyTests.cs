@@ -14,6 +14,36 @@ namespace SettlementAutomationCore.Tests
     public class RequestPolicyTests
     {
         [Fact]
+        public void PenCannocExactExchangeCanReplaceCargoButCannotIncreaseTheDeficit()
+        {
+            const float opening = -688.2f;
+            int MaxBuy(float freed) => SubModule.LimitCargoPurchase(100, opening + freed, 10,
+                SubModule.StagedRestoration(opening, opening + freed, 10, 100));
+            Assert.Equal(0, MaxBuy(0));
+            Assert.Equal(0, MaxBuy(9));
+            Assert.Equal(1, MaxBuy(10));
+            Assert.Equal(3, MaxBuy(30));
+            Assert.Equal(70, MaxBuy(700));
+            Assert.Equal(0, SubModule.LimitCargoPurchase(1, opening + 10, 10, 0));
+        }
+
+        [Theory]
+        [InlineData(-0.19f)]
+        [InlineData(0.24f)]
+        [InlineData(0.26f)]
+        [InlineData(0.30f)]
+        public void RoutineDoesNotReadHiddenNeutralDeviations(float deviation)
+        {
+            foreach (int quote in new[] { 51, 59, 89, 100, 191 })
+            {
+                var reference = PlayerMarketPricing.FromTooltip(quote, deviation)!;
+                Assert.True(reference.GetVerifiedCap(1.25f) < quote);
+                Assert.Equal((double)quote, reference.GetVerifiedCap(Settings.DefaultRoutinePriceLimitMultiplier));
+                Assert.Equal((double)quote, reference.GetVerifiedCap(1.30000007f));
+            }
+        }
+
+        [Fact]
         public void OverweightStagedPurchaseCanRestoreOnlyReleasedCargo()
         {
             const int released = 526 - 6;

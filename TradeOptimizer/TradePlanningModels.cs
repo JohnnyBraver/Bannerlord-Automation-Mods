@@ -490,7 +490,7 @@ namespace TradeOptimizer
 
         public TradeProposal ToTradeProposal()
         {
-            bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MerchantSwap);
+            bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MerchantSwap || a.Phase == TradePlanPhase.MarginSwap);
             var actions = ToAggregatedActions()
                 .Select(action => new TradeAction(
                     action.EquipmentElement,

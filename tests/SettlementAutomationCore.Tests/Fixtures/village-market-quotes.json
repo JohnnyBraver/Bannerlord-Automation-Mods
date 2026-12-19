@@ -22,7 +22,7 @@
         "result": "withinCap"
       },
       "routine": {
-        "cap": 14.516129032258064,
+        "cap": 15.096774193548388,
         "result": "withinCap"
       },
       "opportunistic": {
@@ -54,7 +54,7 @@
         "result": "withinCap"
       },
       "routine": {
-        "cap": 501.65562913907286,
+        "cap": 521.7218543046358,
         "result": "withinCap"
       },
       "opportunistic": {
@@ -86,7 +86,7 @@
         "result": "withinCap"
       },
       "routine": {
-        "cap": 1045.1612903225807,
+        "cap": 1086.967741935484,
         "result": "withinCap"
       },
       "opportunistic": {
@@ -118,7 +118,7 @@
         "result": "withinCap"
       },
       "routine": {
-        "cap": 1116.3461538461538,
+        "cap": 1161.0,
         "result": "aboveCap"
       },
       "opportunistic": {

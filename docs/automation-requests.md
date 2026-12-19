@@ -46,6 +46,10 @@ Changing a spend mode changes when the request runs and whether Core applies a p
 
 ## Market price limits
 
+Essential defaults to 1.50, Routine to 1.30 and Opportunistic to 0.75. Critical and Luxury have no price multiplier. Core computes its own request caps independently of Trade Optimizer's stance or resale estimates.
+
+With only a neutral town tooltip, a 100d single-item purchase implies a reference between 100 / 1.30 and 100 / 0.80. Core uses the lower bound, so Routine at 1.25 verifies only 96.15d and declines. At 1.30 the opening quote qualifies. This holds across the entire neutral band, even if the hidden deviation is +24% or +26%. Subsequent units can cost more than the opening cap. Visible rumors, village rounding and category averages can change the result.
+
 Core uses the vanilla quote for each purchased unit. For capped profiles it requires a player-visible market reference and applies the profile multiplier to the lowest reference consistent with that evidence. The Perk-Based setting uses visible tooltips and eligible buy rumors. Tooltip Only uses the tooltip comparison. For villages, Core applies the visible deviation from the bound town tooltip to the vanilla village buy quote. That keeps village penalties in the comparison and includes the uncertainty from rounding the quote up. If the available evidence cannot verify the cap, Core skips the candidate and logs the reason.
 
 Party Manager retains the Mount Price Baseline dropdown. Exact Horse Market Reference uses the item's reference. Mount Category Market Average groups supported quotes for eligible breeds in each request's category and gives each observed breed equal weight. Riding and troop-upgrade requests keep separate spend modes.

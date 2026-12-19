@@ -497,7 +497,7 @@ namespace TradeOptimizer
                     }
                     string Describe(PlannedTradeActionKind kind) => string.Join(", ", swaps.Where(a => a.Kind == kind)
                         .Select(a => $"{a.Quantity}x {a.ItemName}"));
-                    string message = proposal.RequireExactExchange
+                    string message = swaps.All(a => a.Phase == TradePlanPhase.MerchantSwap)
                         ? $"[Merchant Swap] {settlement.Name}: bought {Describe(PlannedTradeActionKind.Buy)} and sold {Describe(PlannedTradeActionKind.Sell)}."
                         : $"[Margin Swap] {settlement.Name}: sold {Describe(PlannedTradeActionKind.Sell)} to buy {Describe(PlannedTradeActionKind.Buy)}.";
                     TradingEngine.WriteLog(message);

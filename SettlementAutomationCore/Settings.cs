@@ -152,7 +152,7 @@ namespace SettlementAutomationCore
         public Transactions.PlayerPricingMode PlayerPricingMode => PlayerPricingModeDropdown.SelectedValue.Value;
 
         internal const float DefaultEssentialPriceLimitMultiplier = 1.50f;
-        internal const float DefaultRoutinePriceLimitMultiplier = 1.25f;
+        internal const float DefaultRoutinePriceLimitMultiplier = 1.30f;
         internal const float DefaultOpportunisticPriceLimitMultiplier = 0.75f;
 
         private float _essentialPriceLimitMultiplier = DefaultEssentialPriceLimitMultiplier;
@@ -167,7 +167,7 @@ namespace SettlementAutomationCore
 
         private float _routinePriceLimitMultiplier = DefaultRoutinePriceLimitMultiplier;
         [SettingPropertyFloatingInteger("Routine Request Price Limit", 0.5f, 3.0f, "#0.00", RequireRestart = false,
-            HintText = "Maximum price/market reference ratio for routine requests. Critical and luxury requests ignore this. Default: 1.25.", Order = 5)]
+            HintText = "Default 1.30 accepts the opening single-item town quote when only a neutral tooltip is available. Visible buy rumors can change the cap.", Order = 5)]
         [SettingPropertyGroup("Trading Policies", GroupOrder = 1)]
         public float RoutinePriceLimitMultiplier
         {

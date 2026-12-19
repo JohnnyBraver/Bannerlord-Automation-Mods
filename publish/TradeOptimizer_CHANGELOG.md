@@ -14,6 +14,8 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Changed
 
+- Balanced and Aggressive can sell multiple low-margin units to buy one higher-margin item. The combined opportunity cost must fit a single budget. Exchanges can maintain or reduce an existing cargo overload. Automatic swaps require Core to confirm the full exchange.
+
 - **Expected Future Sale Premium** defaults to 10% for cargo swaps. Set it to 0 to use the market reference alone. The log includes planned swaps and sample rejected candidates with their inventory, price, saturation and opportunity cost calculations.
 
 - **Inventory Saturation Resistance** in Cargo and Swaps raises the profit required to add to large stacks. At the default of 10, an item occupying 20% of usable cargo requires more than 2d profit per 10 weight. Set 0 to disable. It affects purchases and swaps without forcing sales.

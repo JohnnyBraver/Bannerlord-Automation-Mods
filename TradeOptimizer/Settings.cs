@@ -290,7 +290,7 @@ namespace TradeOptimizer
         }
 
         [SettingPropertyInteger("Swap Opportunity Cost (%)", 0, 100, RequireRestart = false,
-            HintText = "Balanced and Aggressive. Allow early sales to free cargo or extra purchases to help a trader pay for a sale. At 50%, a 20d sale premium allows up to 10d of overpayment. 0 disables both. Gold reserves and buy caps still apply.", Order = 1)]
+            HintText = "Balanced and Aggressive can sell multiple units for one purchase, even at capacity. At 50%, a 20d gain allows up to 10d total forgone profit. Also limits overpayment to fund a sale. 0 disables both.", Order = 1)]
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int SwapOpportunityCostPercent { get; set; } = 50;
 

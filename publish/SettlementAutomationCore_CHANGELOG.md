@@ -4,7 +4,14 @@
 
 Required by Trade Optimizer v0.8.0. The existing single-transaction provider interface remains available.
 
+### Changed
+
+- Routine requests now default to 1.30 so a neutral town tooltip alone can verify the opening single-item quote. Existing saved limits are preserved.
+
 ### Fixed
+
+- Exact exchanges can replace cargo with different goods while over the usable limit, provided the exchange does not increase the overload. Ordinary purchases still respect reserved capacity.
+- Whole-denar price caps now accept equality even when floating-point rounding puts the cap just below the quote. The Routine tooltip explains the neutral price band.
 
 - When a party starts over its cargo limit, a staged trade can restore matching cargo sold by the same provider in an earlier batch. The allowance cannot increase the opening overload or carry into ordinary purchases.
 

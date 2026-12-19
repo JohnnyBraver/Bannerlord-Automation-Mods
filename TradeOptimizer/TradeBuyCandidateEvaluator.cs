@@ -89,7 +89,7 @@ namespace TradeOptimizer
                 && input.Stance != TradingStance.Selective
                 && input.MarginSwappingEnabled
                 && input.SwapCandidateAvailable
-                && input.SwapFreedCargo >= input.ItemWeight - input.FreeCargo
+                && input.SwapFreedCargo >= input.ItemWeight - Math.Max(0f, input.FreeCargo)
                 && input.SwapProfitDensity < input.ProfitDensity
                 && input.CurrentBalance + input.SwapSellPrice >= input.CurrentPrice;
 

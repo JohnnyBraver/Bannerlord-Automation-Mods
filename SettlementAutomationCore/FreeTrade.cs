@@ -143,8 +143,8 @@ namespace SettlementAutomationCore
             }
         }
 
-        // Negative headroom is an existing deficit, never extra purchasing
-        // power. Only previously sold units of this same element can restore it.
+        // Staged batches pass unmatched sales of this element. An atomic
+        // exchange may replace different cargo up to its original load.
         internal static int StagedRestoration(float openingBalance, float balance, float weight, int outstanding)
         {
             if (openingBalance >= 0 || weight <= 0 || outstanding <= 0) return 0;
@@ -185,6 +185,7 @@ namespace SettlementAutomationCore
                 .ToDictionary(f => f.Item1.EquipmentElement, f => f.Item1.Amount);
             var pending = new List<Action>();
             int debt = logic.TransactionDebt;
+            float openingBalance = context.CargoCapacityBalance;
             var undo = new Stack<TransferCommand>();
             bool accepted = false;
             try
@@ -202,8 +203,12 @@ namespace SettlementAutomationCore
                     int added;
                     try
                     {
+                        // All sales are already staged. Recompute the remaining
+                        // allowance after every fill. A short fill rolls back both sides.
+                        int replacement = buy ? StagedRestoration(openingBalance, context.CargoCapacityBalance,
+                            element.Item.Weight, action.Quantity) : 0;
                         context = ExecuteTradeProposal(single, context, logic, report, provider,
-                            AutomationTransactionStage.FreeTrade, pending, exactQuantity: true);
+                            AutomationTransactionStage.FreeTrade, pending, exactQuantity: true, restoreQuantity: replacement);
                     }
                     finally
                     {

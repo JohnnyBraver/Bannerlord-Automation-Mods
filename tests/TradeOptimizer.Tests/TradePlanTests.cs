@@ -8,6 +8,25 @@ namespace TradeOptimizer.Tests
     public class TradePlanTests
     {
         [Fact]
+        public void CargoSwapRequiresBothSidesAtTheirAggregatedMarginalPrices()
+        {
+            var grain = new EquipmentElement(new ItemObject("grain"), null, null!, false);
+            var linen = new EquipmentElement(new ItemObject("linen"), null, null!, false);
+            var plan = new TradePlan();
+            foreach (int quote in new[] { 7, 6, 5 })
+                plan.RecordAction(new PlannedTradeAction(PlannedTradeActionKind.Sell, TradePlanPhase.MarginSwap,
+                    grain, "grain", "Grain", 1, quote, quote, quote, 10, 0, isMarginSwap: true));
+            plan.RecordAction(new PlannedTradeAction(PlannedTradeActionKind.Buy, TradePlanPhase.MarginSwap,
+                linen, "linen", "Linen", 1, 136, 136, 136, 170, 3.4f));
+            var proposal = plan.ToTradeProposal();
+            Assert.True(proposal.RequireExactExchange);
+            var sale = proposal.Actions.Single(a => a.ActionType == TradeActionType.Sell);
+            Assert.Equal(3, sale.Quantity);
+            Assert.Equal(18, sale.ExpectedGold);
+            Assert.Equal(136, proposal.Actions.Single(a => a.ActionType == TradeActionType.Buy).ExpectedGold);
+        }
+
+        [Fact]
         public void ToTradeProposal_AggregatesByIdentityAndPreservesEquipmentElement()
         {
             var item = new ItemObject("grain");

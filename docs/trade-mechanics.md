@@ -167,6 +167,14 @@ Subtract this amount from ordinary purchase ranking, including rumor ranking, an
 
 ### Cargo swap valuation
 
+When a qualifying unit will not fit, Balanced and Aggressive can exchange several units from one or more stacks for it. A party already above the usable limit can replace equal weight. Only the weight of the new purchase needs covering in that case. Ordinary purchases cannot deepen the deficit.
+
+The planner takes the lowest remaining profit per weight first and requotes each subsequent unit against simulated stock. It prefers to release additional cargo toward the Cargo Selectivity Threshold while the entire group fits the same opportunity-cost budget. Each seller must improve profit density, respect reserves and pass the reversal check. The merchant must afford the sales and player funds after sales must cover the buy. Sale proceeds alone need not fund it. This greedy search considers one stack per category and excludes the purchase category to avoid changing its quote. It can miss combinations. A valid single-unit swap can still qualify when a larger group fails.
+
+For example, at Pen Cannoc a 136d Linen purchase had about 34.41d estimated gain after saturation. At 50% the **whole** sale group may give up at most 17.21d. Four hypothetical sales giving up 16d in total can release 40 weight for 10 incoming. This example does not establish that the live inventory had four eligible units.
+
+Automatic cargo swaps use Core's exact exchange path. Core stages sales first, checks the remaining weight allowance after each purchase and undoes the exchange if quantities, gold or limits fail. This allowance ends with that exchange. The same-element requirement for staged XP conversions remains separate.
+
 Expected Future Sale Premium defaults to 10% and ranges from 0 to 50%. A 100d market reference gives an expected sale of 110d. Selling for 105d gives up 5d. The cost must fit the Swap Opportunity Cost percentage of the replacement profit after saturation and leave a positive gain. The premium applies only to cargo swaps.
 
 The [Swap Evaluation] log records every planned pair and the first block per item and reason in each buy pass for saturation or an insufficient swap advantage. Blocked rows may have no feasible seller. The sell side includes the remaining tracked quantity and average, the profit band under Vanilla Indicators, or the custom cost target and the lower of that target and expected resale (hybrid). Only expected resale drives the financial check. Match plans to confirmation logs before counting realized trades.

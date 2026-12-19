@@ -296,6 +296,25 @@ namespace TradeOptimizer.Tests
             Assert.True(decision.RequiresSwap);
         }
 
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(10, true)]
+        [InlineData(30, true)]
+        public void PenCannocSwapMayMaintainOrReduceOverload(float released, bool accepted)
+        {
+            var input = ViableInput();
+            input.Stance = TradingStance.Aggressive;
+            input.MarginSwappingEnabled = input.SwapCandidateAvailable = true;
+            input.FreeCargo = -688.2f;
+            input.ItemWeight = 10;
+            input.SwapFreedCargo = released;
+            input.ProfitDensity = 3.44f;
+            input.SwapProfitDensity = 0.2f;
+            var decision = TradeBuyCandidateEvaluator.Evaluate(input);
+            Assert.Equal(accepted, decision.Accepted);
+            Assert.Equal(accepted, decision.RequiresSwap);
+        }
+
         [Fact]
         public void AggressiveCanAddToARebuyUntilTheVisitCap()
         {
