@@ -18,6 +18,20 @@ namespace SettlementAutomationCore.Transactions
             _source = source;
         }
 
+        // Fork the affected category at the current draft stock, without firing
+        // roster events or adding an undo entry to InventoryLogic.
+        public static SimulatedTownMarketData? PreviewTransfer(IMarketData market, EquipmentElement element, int townDelta)
+        {
+            var draft = market as SimulatedTownMarketData;
+            var source = draft?._source ?? market as TownMarketData;
+            if (source == null) return null;
+            var preview = new SimulatedTownMarketData(source);
+            var category = element.Item.GetItemCategory();
+            if (draft != null) preview._stockChanges[category] = draft.GetCategoryData(category);
+            preview.OnRosterUpdated(new ItemRosterElement(element, 1), townDelta);
+            return preview;
+        }
+
         internal ItemData GetCategoryData(ItemCategory category)
         {
             if (_stockChanges.TryGetValue(category, out var data)) return data;

@@ -11,6 +11,11 @@ namespace SettlementAutomationCore
 {
     public partial class SubModule
     {
+        // A later staged purchase can restore the shared roster before the first
+        // sale commits. Only this batch's history knows about its gold and XP.
+        internal static bool NeedsTradeCommit(int sales, int buys, bool rosterChanged) =>
+            sales > 0 || buys > 0 || rosterChanged;
+
         private sealed class TradeBatch
         {
             public readonly InventoryLogic Logic;
@@ -21,14 +26,14 @@ namespace SettlementAutomationCore
 
             public bool Commit(AutomationMarketReport report)
             {
-                if (!Logic.IsThereAnyChanges()) return true;
-                int before = Hero.MainHero.Gold;
                 var sales = Logic.GetSoldItems();
                 var buys = Logic.GetBoughtItems();
+                if (!NeedsTradeCommit(sales.Count, buys.Count, Logic.IsThereAnyChanges())) return true;
+                int before = Hero.MainHero.Gold;
                 if (!Logic.DoneLogic()) return false;
                 int delta = Hero.MainHero.Gold - before;
                 report.AddGoldDelta(delta);
-                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Free trade transaction confirmed (gold change {delta}d)");
+                Helpers.Logger.WriteLog("SettlementAutomationCore", $"Free trade transaction confirmed (gold change {delta}d, sold {sales.Sum(f => f.Item1.Amount)} units, bought {buys.Sum(f => f.Item1.Amount)} units)");
                 foreach (var record in Reports) record();
                 foreach (var proposal in Receipts)
                 {

@@ -14,6 +14,17 @@ namespace SettlementAutomationCore.Tests
     public class RequestPolicyTests
     {
         [Theory]
+        [InlineData(1, 0, false, true)] // A staged rebuy has already restored the roster.
+        [InlineData(0, 1, false, true)]
+        [InlineData(1, 1, false, true)]
+        [InlineData(0, 0, false, false)]
+        [InlineData(0, 0, true, true)]
+        public void TradeCommitChecksBatchHistoryEvenWhenRostersMatch(int sales, int buys, bool changed, bool expected)
+        {
+            Assert.Equal(expected, SubModule.NeedsTradeCommit(sales, buys, changed));
+        }
+
+        [Theory]
         [InlineData(1000, 500, 0, 500, true)]
         [InlineData(1000, 499, 0, 500, false)]
         [InlineData(1000, 1000, 0, 0, true)]

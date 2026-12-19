@@ -116,25 +116,43 @@ namespace TradeOptimizer
             return deviation < -0.2f ? (int)System.Math.Round(-deviation * 100f) : 0;
         }
 
+        internal static float ExpectedSale(float market, int premiumPercent) =>
+            market + market * premiumPercent / 100f;
+
+        // Marginal cost in denars for the next unit. For a held unit, use the
+        // count left after releasing it, so the reverse decision has the same cost.
+        internal static float SaturationCost(int resistance, int owned, float weight, float capacity)
+        {
+            if (resistance <= 0 || owned <= 0 || weight <= 0 || capacity <= 0) return 0;
+            float share = System.Math.Min(1f, owned * weight / capacity);
+            return resistance * share * weight / 10f;
+        }
+
+        // Unknown history and a mixed stack are both ineligible. Selling any
+        // tracked prefix just to buy it back spends the spread on existing basis.
+        internal static bool CanConvert(int? purchased) => purchased == 0;
+
         // One marginal price check for ordinary buys, sale conflicts and round trips.
         // A funded merchant swap instead checks the combined margin of both legs.
         internal static TradeBlockReason BuyPrice(int price, float reference, TradingStance stance,
-            bool nearLimit, float factor, float goodLimit, int? band, int? discount, bool strong = false)
+            bool nearLimit, float factor, float goodLimit, int? band, int? discount,
+            float saturation = 0)
         {
             if (price <= 0 || reference <= 0) return TradeBlockReason.PriceThreshold;
             if (band.HasValue)
             {
-                if (!VanillaSignals.AcceptBuy(band.Value, strong ? TradingStance.MaxProfit : stance, nearLimit))
+                if (!VanillaSignals.AcceptBuy(band.Value, stance, nearLimit))
                     return TradeBlockReason.PriceThreshold;
             }
             else
             {
-                if ((strong || (stance == TradingStance.Balanced && nearLimit)) && price > goodLimit)
+                if ((stance == TradingStance.Balanced && nearLimit) && price > goodLimit)
                     return TradeBlockReason.CargoNearLimit;
                 if (!PassesBuyPriceThreshold(price, reference, factor, discount))
                     return TradeBlockReason.PriceThreshold;
             }
-            return price < reference ? TradeBlockReason.None : TradeBlockReason.NoProfitExpected;
+            if (price >= reference) return TradeBlockReason.NoProfitExpected;
+            return reference - price <= saturation ? TradeBlockReason.InventorySaturation : TradeBlockReason.None;
         }
 
         internal static bool SellPrice(Settings settings, bool tracked, int price, float reference,

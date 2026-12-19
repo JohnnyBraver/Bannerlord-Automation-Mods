@@ -41,6 +41,7 @@ namespace TradeOptimizer
         AveragePriceUndetermined,
         PriceThreshold,
         NoProfitExpected,
+        InventorySaturation,
         MerchantGoldDepleted,
         MarginSwapNotBetter
     }
@@ -61,6 +62,7 @@ namespace TradeOptimizer
             RunBuyPhase = runBuyPhase;
             TradeContext = tradeContext ?? throw new ArgumentNullException(nameof(tradeContext));
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            HasPurchaseSignal = PricingService.HasTier1Perks();
             if (!tradeContext.IsMobileTrade && tradeContext.Settlement.IsTown)
                 TownPrices = new TownPriceSignals(tradeContext);
             if (settings.VanillaIndicators) Signals = new VanillaSignals(tradeContext, TownPrices);
@@ -76,8 +78,10 @@ namespace TradeOptimizer
         public bool RunBuyPhase { get; }
         public TradeContext TradeContext { get; }
         public Settings Settings { get; }
+        public bool HasPurchaseSignal { get; }
         public TownPriceSignals? TownPrices { get; }
         public VanillaSignals? Signals { get; }
+        public VanillaSignals? TownSignals => TownPrices == null ? null : Signals;
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
         public bool Automatic { get; }
@@ -95,7 +99,7 @@ namespace TradeOptimizer
             string identityKey,
             int initialCount,
             float buyReferencePrice,
-            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f, int costBasisUnits = 0)
+            float sellReferencePrice, int? purchased = null, float purchasePrice = 0f, int costBasisUnits = 0, int ledgerCount = 0)
         {
             ItemVm = itemVm;
             RosterElement = rosterElement;
@@ -108,6 +112,7 @@ namespace TradeOptimizer
             Purchased = purchased;
             PurchasePrice = purchasePrice;
             CostBasisUnits = costBasisUnits;
+            LedgerCount = ledgerCount;
         }
 
         public SPItemVM ItemVm { get; }
@@ -121,6 +126,7 @@ namespace TradeOptimizer
         public float BuyReferencePrice { get; }
         public float SellReferencePrice { get; }
         public int CostBasisUnits { get; }
+        public int LedgerCount { get; }
         public bool UsesCostAt(int sold) => sold < CostBasisUnits;
         public int? Purchased { get; }
         public float PurchasePrice { get; }
@@ -143,8 +149,13 @@ namespace TradeOptimizer
         public IReadOnlyList<TradeMarketStack> MerchantStacks { get; }
         public IReadOnlyDictionary<string, float> BuyReferencePrices { get; }
 
-        public static TradeMarketSnapshot Capture(SPInventoryVM vm, InventoryLogic? logic)
+        public static TradeMarketSnapshot Capture(SPInventoryVM vm, InventoryLogic? logic, VanillaSignals? signals = null)
         {
+            float OpeningReference(EquipmentElement element) =>
+                signals != null && TradeCandidatePolicy.IsCommodityCandidate(element.Item)
+                    ? signals.Reference(element)
+                    : PricingService.GetReferencePrice(logic, element, null, 0f, isSelling: false);
+
             var playerStacks = new List<TradeMarketStack>();
             var merchantStacks = new List<TradeMarketStack>();
             var buyReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
@@ -169,21 +180,18 @@ namespace TradeOptimizer
                     int? purchased = null;
                     float purchasePrice = 0;
                     int costUnits = 0;
+                    int ledgerCount = 0;
                     if (canInspect && SettlementAutomationCore.Transactions.MarketPriceQueries.TryGetPurchaseHistory(
                         item.ItemRosterElement, out int count, out purchasePrice, TradingEngine.WriteLog))
                     {
                         int tracked = Math.Min(item.ItemCount, count);
+                        ledgerCount = count;
                         if (purchasePrice > 0) costUnits = tracked;
                         purchased = tracked;
                         if (count != item.ItemCount)
                             TradingEngine.WriteLog($"[Inventory] {itemObj.Name}: owned={item.ItemCount}, ledger={count}, untracked={Math.Max(0, item.ItemCount - count)}, average={purchasePrice:F2}d");
                     }
-                    float buyReference = PricingService.GetReferencePrice(
-                        logic,
-                        equipmentElement,
-                        null,
-                        0f,
-                        isSelling: false);
+                    float buyReference = OpeningReference(equipmentElement);
 
                     buyReferencePrices[key] = buyReference;
                     if (caravan && TradeCandidatePolicy.IsCommodityCandidate(itemObj))
@@ -199,7 +207,7 @@ namespace TradeOptimizer
                         key,
                         item.ItemCount,
                         buyReference,
-                        costUnits > 0 ? purchasePrice : buyReference, purchased, purchasePrice, costUnits));
+                        costUnits > 0 ? purchasePrice : buyReference, purchased, purchasePrice, costUnits, ledgerCount));
                 }
             }
 
@@ -217,12 +225,7 @@ namespace TradeOptimizer
                     string key = TradingEngine.GetTradeIdentityKey(equipmentElement);
                     if (!buyReferencePrices.TryGetValue(key, out float buyReference))
                     {
-                        buyReference = PricingService.GetReferencePrice(
-                            logic,
-                            equipmentElement,
-                            null,
-                            0f,
-                            isSelling: false);
+                        buyReference = OpeningReference(equipmentElement);
                         buyReferencePrices[key] = buyReference;
                     }
 
@@ -574,6 +577,8 @@ namespace TradeOptimizer
                     return "PriceCheckFailed";
                 case TradeBlockReason.NoProfitExpected:
                     return "NoProfitExpected";
+                case TradeBlockReason.InventorySaturation:
+                    return "InventorySaturation";
                 case TradeBlockReason.MerchantGoldDepleted:
                     return "MerchantGoldDepleted";
                 case TradeBlockReason.MarginSwapNotBetter:

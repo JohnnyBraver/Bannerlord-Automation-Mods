@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SettlementAutomationCore;
+using SettlementAutomationCore.Transactions;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.Party;
@@ -40,7 +41,7 @@ namespace TradeOptimizer
             if (!request.Automatic && logic != null)
                 foreach (var fill in logic.GetBoughtItems().Concat(logic.GetSoldItems()))
                     localExcludedItems.Add(TradingEngine.GetTradeIdentityKey(fill.Item1.EquipmentElement));
-            var snapshot = TradeMarketSnapshot.Capture(vm, logic);
+            var snapshot = TradeMarketSnapshot.Capture(vm, logic, request.TownSignals);
             var estimates = request.RunBuyPhase ? RumorPricing.Capture(logic, snapshot.MerchantStacks) : null;
 
             if (request.RunSellPhase)
@@ -105,12 +106,13 @@ namespace TradeOptimizer
                 }
 
                 bool surplusFood = settings.SellSurplusFood
-                    && settings.Stance != TradingStance.MaxProfit && stack.Item.IsFood
+                    && settings.Stance != TradingStance.Selective && stack.Item.IsFood
                     && (stack.Purchased == 0 || split) && stack.InitialCount > settings.FoodStockLimit;
                 // Capture the market benchmark before the first fill, even if
                 // the purchased portion uses its recorded cost instead.
-                float marketReference = surplusFood || (request.InitialSales && split)
-                    ? PricingService.GetReferencePrice(logic, stack.EquipmentElement, null, 0, true) : 0;
+                float marketReference = stack.BuyReferencePrice;
+                if (surplusFood && request.TownSignals == null)
+                    marketReference = PricingService.GetReferencePrice(logic, stack.EquipmentElement, null, 0, true);
                 float baseReferencePrice = stack.SellReferencePrice;
                 float avgPriceForBuy = snapshot.GetBuyReferencePrice(stack.IdentityKey);
                 int startPrice = GetSellPrice(logic, stack);
@@ -134,6 +136,10 @@ namespace TradeOptimizer
                     bool useCost = stack.UsesCostAt(sold);
                     baseReferencePrice = useCost ? stack.SellReferencePrice : stack.BuyReferencePrice;
                     int? premium = useCost || forceLootSale ? null : request.TownPrices?.GetPremium(stack);
+                    bool bandSale = useCost && request.TownSignals != null;
+                    int marketBand = bandSale ? request.Signals!.Market(stack.EquipmentElement) : 0;
+                    int profitBand = bandSale ? VanillaSignals.ProfitBand(baseReferencePrice, currentPrice) : 0;
+                    bool pressure = state.CargoFullness >= settings.CargoLimitThreshold;
                     if (premium.HasValue && (sold == 0 || sold == stack.CostBasisUnits))
                         TradingEngine.WriteLog($"[Tooltip Sell] {stack.Name}: premium={premium}%, quote={currentPrice}d, already sold={sold}");
                     if (forceLootSale)
@@ -164,8 +170,11 @@ namespace TradeOptimizer
 
                         bool surplusSale = surplusFood && stack.InitialCount - sold > settings.FoodStockLimit
                             && TradeCandidatePolicy.PassesSellPriceThreshold(currentPrice, marketReference, settings.FoodSurplusThreshold);
-                        shouldSell = surplusSale || TradeCandidatePolicy.SellPrice(
-                            settings, useCost, currentPrice, baseReferencePrice, premium);
+                        shouldSell = surplusSale || (bandSale
+                            ? VanillaSignals.AuthorizeSale(settings.Stance, profitBand, marketBand, pressure)
+                            : TradeCandidatePolicy.SellPrice(settings, useCost, currentPrice, baseReferencePrice, premium));
+                        if (bandSale && (sold == 0 || !shouldSell))
+                            TradingEngine.WriteLog($"[Sale signals] {stack.Name}: quote={currentPrice}d, profit={profitBand}, market={marketBand}, cargoPressure={pressure}, surplus={surplusSale}, eligible={shouldSell}");
                         if (split && currentPrice < stack.PurchasePrice) shouldSell = false;
                     }
 
@@ -190,20 +199,31 @@ namespace TradeOptimizer
                         break;
                     }
 
-                    if (!isLoot || settings.LootHandling != LootHandlingMode.Liquidate)
+                    if (request.TownPrices != null && !forceLootSale &&
+                        WouldRebuy(request, snapshot, state, stack, out int reverseBuy))
+                    {
+                        stopReason = TradeBlockReason.SellBuyConflict;
+                        stopDetails = $"selling at {currentPrice}d would trigger a fresh buy at {reverseBuy}d";
+                        TradingEngine.WriteLog($"[Hold] {stack.Name}: {stopDetails}");
+                        plan.RecordBlock(new TradeDecisionTrace(TradePlanPhase.Sell, stack.IdentityKey,
+                            stack.Name, stopReason, stopDetails, currentPrice, baseReferencePrice));
+                        break;
+                    }
+                    if (request.TownPrices == null && !forceLootSale)
                     {
                         int buyPrice = GetBuyPrice(logic, stack);
                         float fullness = state.CargoFullness;
                         bool isBuyCandidate = TradeCandidatePolicy.BuyPrice(buyPrice, avgPriceForBuy, settings.Stance,
                             fullness >= settings.CargoLimitThreshold, settings.BuyPriceThresholdFactor,
-                            avgPriceForBuy * settings.GoodBuyThreshold, request.Signals?.Buy(stack.EquipmentElement),
-                            request.Signals == null ? request.TownPrices?.GetDiscount(stack) : null) == TradeBlockReason.None;
+                            avgPriceForBuy * settings.GoodBuyThreshold, request.Signals?.Market(stack.EquipmentElement),
+                            request.Signals == null ? request.TownPrices?.GetDiscount(stack) : null,
+                            saturation: Saturation(settings, state, stack, state.GetOwnedCount(snapshot, stack.IdentityKey))) == TradeBlockReason.None;
                         // Aggressive only breaks a tie after ordinary sale checks pass.
                         // Recheck each unit because the price and tracked remainder change.
                         if (isBuyCandidate && !TradeCandidatePolicy.PrioritizeProfitableSale(
                             settings.Stance, stack.Purchased, sold, stack.PurchasePrice, currentPrice))
                         {
-                            if (settings.Stance == TradingStance.MaxProfit ||
+                            if (settings.Stance == TradingStance.Selective ||
                                 (settings.Stance == TradingStance.Aggressive && stack.Purchased > sold &&
                                  currentPrice <= stack.PurchasePrice))
                             {
@@ -307,7 +327,7 @@ namespace TradeOptimizer
             var settings = request.Settings;
             if (!settings.EnableMarginSwapping || !request.RunBuyPhase || !request.ApplyTransfers ||
                 logic == null || sale.BuyReferencePrice <= 0 || price <= sale.PurchasePrice) return false;
-            float premium = price - sale.BuyReferencePrice;
+            float premium = price - (request.TownSignals?.Reference(sale.EquipmentElement) ?? sale.BuyReferencePrice);
             if (premium <= 0) return false;
             int shortfall = price - state.CurrentMerchantGold;
             float free = request.TradeContext.CargoCapacityBalance - state.NetWeightAdded
@@ -325,6 +345,7 @@ namespace TradeOptimizer
                     TradeMarketStack? best = null;
                     float bestScore = float.NegativeInfinity;
                     int bestPrice = 0;
+                    float bestCost = 0;
                     foreach (var buy in snapshot.MerchantStacks)
                     {
                         if (buy.Item.ItemCategory == sale.Item.ItemCategory || IsAnimalOrMount(buy.Item)
@@ -333,10 +354,13 @@ namespace TradeOptimizer
                                 settings.LivestockTradingMode, settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true))
                             continue;
                         int quote = GetBuyPrice(logic, buy);
-                        float overpay = Math.Max(0, quote - buy.BuyReferencePrice);
+                        int count = pending.Count(p => p.Stack == buy);
+                        int owned = state.GetOwnedCount(snapshot, buy.IdentityKey) + count;
+                        float fundingReference = request.TownSignals?.Reference(buy.EquipmentElement) ?? buy.BuyReferencePrice;
+                        float margin = fundingReference - quote - Saturation(settings, state, buy, owned);
+                        float overpay = Math.Max(0, -margin);
                         if (quote <= 0 || !CanFundSale(premium, loss + overpay, settings.SwapOpportunityCostPercent)) continue;
                         var prior = request.PriorRebuys.FirstOrDefault(r => r.Element.Equals(buy.EquipmentElement));
-                        int count = pending.Count(p => p.Stack == buy);
                         var input = new TradeBuyCandidateInput
                         {
                             FundingSale = true, InitialMerchantCount = buy.InitialCount,
@@ -345,20 +369,25 @@ namespace TradeOptimizer
                             EnforceCargoLimit = request.TradeContext.EnforceCargoLimit,
                             FreeCargo = free, ItemWeight = buy.Weight,
                             PurchaseLimitScope = settings.PurchaseLimitScope,
-                            CurrentlyOwned = state.GetOwnedCount(snapshot, buy.IdentityKey) + count,
+                            CurrentlyOwned = owned,
                             VisitSpentSoFar = state.GetBuyGold(buy.IdentityKey) + (prior?.Cost ?? 0)
                                 + pending.Where(p => p.Stack == buy).Sum(p => p.Price),
                             CurrentBalance = state.CurrentBalance + price - spent,
-                            CurrentPrice = quote, AveragePrice = buy.BuyReferencePrice,
+                            CurrentPrice = quote, AveragePrice = fundingReference,
                             MaxStackSizeToBuy = settings.MaximumUnitsPerItem,
                             MaxStackValueToBuy = settings.MaximumValuePerItem
                         };
-                        if (!TradeBuyCandidateEvaluator.Evaluate(input).Accepted) continue;
-                        float score = (buy.BuyReferencePrice - quote) / Math.Min(quote, shortfall - spent);
+                        if (!TradeBuyCandidateEvaluator.Evaluate(input).Accepted ||
+                            WouldResell(request, snapshot, state, buy, quote, out _, count,
+                                pending.Where(p => p.Stack == buy).Sum(p => p.Price),
+                                pending.Where(p => p.Stack != buy).Sum(p => p.Stack.Weight)
+                                    - (IsAnimalOrMount(sale.Item) ? 0 : sale.Weight))) continue;
+                        float score = margin / Math.Min(quote, shortfall - spent);
                         if (score <= bestScore) continue;
                         best = buy;
                         bestScore = score;
                         bestPrice = quote;
+                        bestCost = overpay;
                     }
                     if (best == null) return false;
                     int debt = logic.TransactionDebt;
@@ -368,7 +397,7 @@ namespace TradeOptimizer
                     if (logic.TransactionDebt - debt != bestPrice) return false;
                     spent += bestPrice;
                     free -= best.Weight;
-                    loss += Math.Max(0, bestPrice - best.BuyReferencePrice);
+                    loss += bestCost;
                 }
                 if (spent < shortfall || GetSellPrice(logic, sale) != price) return false;
                 complete = true;
@@ -381,7 +410,7 @@ namespace TradeOptimizer
             }
             foreach (var (stack, quote) in pending)
                 RecordBuy(snapshot, state, plan, stack, quote, 0, TradePlanPhase.MerchantSwap);
-            TradingEngine.WriteLog($"[Merchant Swap] Plan {spent}d in purchases to sell {sale.Name} at {price}d. Premium={premium:F1}d, overpayment={loss:F1}d.");
+            TradingEngine.WriteLog($"[Merchant Swap] Plan {spent}d in purchases to sell {sale.Name} at {price}d. Premium={premium:F1}d, cost including saturation={loss:F1}d.");
             return true;
         }
 
@@ -434,6 +463,7 @@ namespace TradeOptimizer
         {
             var settings = request.Settings;
             var loggedSkipDiagnostics = new HashSet<string>(StringComparer.Ordinal);
+            var loggedSwapBlocks = new HashSet<string>(StringComparer.Ordinal);
             int buySkipDiagnosticsWritten = 0;
             bool buySkipDiagnosticsSuppressed = false;
             int buyLoopIterations = 0;
@@ -476,11 +506,14 @@ namespace TradeOptimizer
                     rebuys.TryGetValue(stack.IdentityKey, out var rebuy);
                     int boughtSoFar = state.GetBoughtCount(stack.IdentityKey);
                     int currentPrice = GetBuyPrice(logic, stack);
-                    float avgPrice = snapshot.GetBuyReferencePrice(stack.IdentityKey);
-                    float unitProfit = avgPrice - currentPrice;
+                    float avgPrice = categoryAllowed && request.TownSignals != null
+                        ? request.TownSignals.Reference(stack.EquipmentElement)
+                        : snapshot.GetBuyReferencePrice(stack.IdentityKey);
+                    int currentlyOwned = state.GetOwnedCount(snapshot, stack.IdentityKey);
+                    float saturation = Saturation(settings, state, stack, currentlyOwned);
+                    float unitProfit = avgPrice - currentPrice - saturation;
                     float itemWeightDivisor = stack.Weight > 0.01f ? stack.Weight : 0.01f;
                     float profitDensity = unitProfit / itemWeightDivisor;
-                    int currentlyOwned = state.GetOwnedCount(snapshot, stack.IdentityKey);
                     bool isAnimalOrMount = IsAnimalOrMount(stack.Item);
                     float fullness = state.CargoFullness;
                     float freeCargo = request.TradeContext.CargoCapacityBalance - state.NetWeightAdded;
@@ -507,6 +540,7 @@ namespace TradeOptimizer
                         SwapFreedCargo = selectedSwap?.Stack.Weight ?? 0f,
                         SwapProfitDensity = selectedSwap?.ProfitDensity ?? float.MaxValue,
                         ProfitDensity = profitDensity,
+                        SaturationCost = saturation,
                         Stance = settings.Stance,
                         CargoFullness = fullness,
                         CargoLimitThreshold = settings.CargoLimitThreshold,
@@ -518,7 +552,7 @@ namespace TradeOptimizer
                         CurrentPrice = currentPrice,
                         AveragePrice = avgPrice,
                         BuyPriceThresholdFactor = settings.BuyPriceThresholdFactor,
-                        BuyBand = categoryAllowed ? request.Signals?.Buy(stack.EquipmentElement, stack.ItemVm.ProfitType) : null,
+                        BuyBand = categoryAllowed ? request.Signals?.Market(stack.EquipmentElement, stack.ItemVm.ProfitType) : null,
                         DisplayedDiscount = categoryAllowed && request.Signals == null ? request.TownPrices?.GetDiscount(stack) : null,
                         MaxStackSizeToBuy = settings.MaximumUnitsPerItem,
                         MaxStackValueToBuy = settings.MaximumValuePerItem,
@@ -526,8 +560,25 @@ namespace TradeOptimizer
                     };
 
                     var decision = TradeBuyCandidateEvaluator.Evaluate(input);
+                    if (decision.Accepted && WouldResell(request, snapshot, state, stack, currentPrice, out int reverseSell,
+                        weightAdjustment: decision.RequiresSwap ? -selectedSwap!.Stack.Weight : 0))
+                    {
+                        decision = TradeBuyCandidateDecision.Block(TradeBlockReason.SellBuyConflict,
+                            $"buying at {currentPrice}d would trigger a fresh sale at {reverseSell}d");
+                        if (loggedSwapBlocks.Add(stack.IdentityKey + ":hold"))
+                            TradingEngine.WriteLog($"[Hold] {stack.Name}: buying at {currentPrice}d would trigger a fresh sale at {reverseSell}d");
+                    }
                     if (!decision.Accepted)
                     {
+                        if ((decision.Reason == TradeBlockReason.MarginSwapNotBetter ||
+                             decision.Reason == TradeBlockReason.InventorySaturation) &&
+                            loggedSwapBlocks.Add(stack.IdentityKey + ":" + decision.Reason))
+                        {
+                            var alternative = freeCargo >= stack.Weight ? null : selectedSwap ?? swapCandidates.Items.FirstOrDefault(c =>
+                                c.Stack.Item != stack.Item && c.Stack.Weight >= stack.Weight - freeCargo &&
+                                c.SellPrice >= currentPrice - state.CurrentBalance);
+                            LogSwap(request, snapshot, state, stack, currentPrice, alternative, decision.Reason.ToString());
+                        }
                         IncrementReason(iterationSkipReasons, decision.Reason);
                         plan.RecordBlock(new TradeDecisionTrace(
                             TradePlanPhase.DirectBuy,
@@ -550,7 +601,7 @@ namespace TradeOptimizer
                     }
 
                     float rank = stack.EquipmentElement.ItemModifier == null && estimates.TryGetValue(stack.Item, out float resale)
-                        ? (resale - currentPrice) / itemWeightDivisor : profitDensity;
+                        ? (resale - currentPrice - saturation) / itemWeightDivisor : profitDensity;
                     if (rank > bestRank)
                     {
                         bestRank = rank;
@@ -569,12 +620,13 @@ namespace TradeOptimizer
 
                 int buyPrice = GetBuyPrice(logic, bestItem);
                 if (state.GetBoughtCount(bestItem.IdentityKey) == 0 && request.Signals != null)
-                    TradingEngine.WriteLog($"[Indicator Buy] {bestItem.Name}: signal={request.Signals.Buy(bestItem.EquipmentElement, bestItem.ItemVm.ProfitType)}, quote={buyPrice}d, stance={settings.Stance}");
+                    TradingEngine.WriteLog($"[Indicator Buy] {bestItem.Name}: signal={request.Signals.Market(bestItem.EquipmentElement, bestItem.ItemVm.ProfitType)}, quote={buyPrice}d, stance={settings.Stance}");
                 else if (state.GetBoughtCount(bestItem.IdentityKey) == 0 &&
                     request.TownPrices?.GetDiscount(bestItem) is int discount && discount > 0)
                     TradingEngine.WriteLog($"[Tooltip Buy] {bestItem.Name}: {discount}% cheaper, quote={buyPrice}d, threshold={settings.BuyPriceThresholdFactor:P0}");
                 if (bestDecision.RequiresSwap && bestSwapCandidate != null)
                 {
+                    LogSwap(request, snapshot, state, bestItem, buyPrice, bestSwapCandidate, "Planned");
                     ExecuteSwapSell(request, snapshot, state, plan, logic, localExcludedItems, bestItem, bestSwapCandidate, bestProfitDensity);
                 }
 
@@ -582,6 +634,42 @@ namespace TradeOptimizer
             }
 
             WriteBuyActionLogs(plan);
+        }
+
+        // Values are recorded before either transfer. A plan is not a confirmation.
+        private static void LogSwap(TradePlanningRequest request, TradeMarketSnapshot snapshot,
+            TradeSimulationState state, TradeMarketStack buy, int quote, SwapCandidate? candidate, string result)
+        {
+            var settings = request.Settings;
+            int owned = state.GetOwnedCount(snapshot, buy.IdentityKey);
+            var opening = snapshot.PlayerStacks.FirstOrDefault(s => s.IdentityKey == buy.IdentityKey);
+            float pressure = Saturation(settings, state, buy, owned);
+            float reference = request.TownSignals?.Reference(buy.EquipmentElement) ?? buy.BuyReferencePrice;
+            float gain = reference - quote - pressure;
+            float allowed = Math.Max(0, gain) * settings.SwapOpportunityCostPercent / 100f;
+            string details = $"[Swap Evaluation] {result} | capacity={state.UsableCapacity:F1}, resistance={settings.InventorySaturationResistance}, premium={settings.ExpectedFutureSalePremiumPercent}%, limit={settings.SwapOpportunityCostPercent}% | " +
+                $"buy={buy.Name}, owned={owned}, weight={buy.Weight:F2}, quote={quote}, market={reference:F4}, saturation={pressure:F4}, gain={gain:F4}, maxCost={allowed:F4}";
+            if (opening != null)
+                details += $", openingTracked={opening.Purchased?.ToString() ?? "unknown"}, openingAverage={opening.PurchasePrice:F4}";
+            if (candidate != null)
+            {
+                var sell = candidate.Stack;
+                int sold = state.GetSoldCount(sell.IdentityKey) + state.GetExtraSoldCount(sell.IdentityKey);
+                int? tracked = sell.Purchased.HasValue ? Math.Max(0, sell.Purchased.Value - sold) : (int?)null;
+                string targets = "costTarget=n/a, hybrid=n/a";
+                if (tracked > 0 && sell.PurchasePrice > 0)
+                {
+                    if (settings.VanillaIndicators)
+                        targets = $"profitBand={VanillaSignals.ProfitBand(sell.PurchasePrice, candidate.SellPrice)}";
+                    else
+                    {
+                        float target = sell.PurchasePrice * settings.SellPriceThresholdFactor;
+                        targets = $"costTarget={target:F4}, hybrid={Math.Min(candidate.Expected, target):F4}";
+                    }
+                }
+                details += $" | sell={sell.Name}, owned={state.GetOwnedCount(snapshot, sell.IdentityKey)}, weight={sell.Weight:F2}, tracked={tracked?.ToString() ?? "unknown"}, average={sell.PurchasePrice:F4}, offer={candidate.SellPrice}, market={candidate.Market:F4}, expected={candidate.Expected:F4}, {targets}, saturation={candidate.Pressure:F4}, forgone={candidate.OpportunityCost:F4}";
+            }
+            TradingEngine.WriteLog(details);
         }
 
         private static void ExecuteSwapSell(
@@ -749,16 +837,28 @@ namespace TradeOptimizer
                     continue;
                 }
 
-                if (ownSellPrice < ownStack.PurchasePrice) continue;
+                if (request.Signals != null && ownStack.UsesCostAt(state.GetSoldCount(ownStack.IdentityKey)
+                    + state.GetExtraSoldCount(ownStack.IdentityKey)))
+                {
+                    if (VanillaSignals.ProfitBand(ownStack.PurchasePrice, ownSellPrice) <= 0) continue;
+                }
+                else if (ownSellPrice < ownStack.PurchasePrice) continue;
+                if (WouldRebuy(request, snapshot, state, ownStack, out _)) continue;
                 if (request.Settings.SellSurplusFood && ownStack.Item.IsFood
                     && ownStack.Purchased == 0 && ownSellPrice < ownStack.SellReferencePrice * request.Settings.FoodSurplusThreshold)
                     continue;
-                float ownAvgPrice = PricingService.GetReferencePrice(logic, ownStack.EquipmentElement, null, 0, true);
+                float ownAvgPrice = request.TownSignals?.Reference(ownStack.EquipmentElement)
+                    ?? PricingService.GetReferencePrice(logic, ownStack.EquipmentElement, null, 0, true);
                 if (ownAvgPrice <= 0f)
                     continue;
                 float ownWeightDivisor = ownStack.Weight > 0.01f ? ownStack.Weight : 0.01f;
-                float ownFutureProfitDensity = (ownAvgPrice - ownSellPrice) / ownWeightDivisor;
-                candidates.Add(new SwapCandidate(ownStack, ownFutureProfitDensity, ownSellPrice, ownAvgPrice));
+                // Prefer releasing concentrated cargo, but keep the monetary
+                // opportunity-cost limit based on expected resale before pressure.
+                int remaining = state.GetOwnedCount(snapshot, ownStack.IdentityKey) - 1;
+                float pressure = Saturation(request.Settings, state, ownStack, remaining);
+                float expected = TradeCandidatePolicy.ExpectedSale(ownAvgPrice, request.Settings.ExpectedFutureSalePremiumPercent);
+                float ownFutureProfitDensity = (expected - ownSellPrice - pressure) / ownWeightDivisor;
+                candidates.Add(new SwapCandidate(ownStack, ownFutureProfitDensity, ownSellPrice, ownAvgPrice, expected, pressure));
             }
 
             return new SwapCandidateSet(candidates
@@ -922,6 +1022,77 @@ namespace TradeOptimizer
             return logic != null ? logic.GetItemPrice(stack.EquipmentElement, false) : 0;
         }
 
+        // InventoryLogic.GetItemPrice refunds the last transfer when reversing
+        // direction. A new visit instead quotes the market at the resulting stock.
+        private static bool WouldRebuy(TradePlanningRequest request, TradeMarketSnapshot snapshot,
+            TradeSimulationState state, TradeMarketStack stack, out int buy)
+        {
+            buy = 0;
+            var settings = request.Settings;
+            var town = request.TownPrices;
+            if (town == null || !TradeCandidatePolicy.CanTradeByMode(stack.Item, settings.FoodTradingMode,
+                settings.LivestockTradingMode, settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true))
+                return false;
+            var context = request.TradeContext;
+            var element = stack.EquipmentElement;
+            var next = SimulatedTownMarketData.PreviewTransfer(context.Logic.MarketData, element, 1);
+            if (next == null) return false;
+            buy = next.GetPrice(element, context.Party, false, context.Logic.OtherParty);
+            int remaining = state.GetOwnedCount(snapshot, stack.IdentityKey) - 1;
+            float weight = state.StartWeight + state.NetWeightAdded - (IsAnimalOrMount(stack.Item) ? 0 : stack.Weight);
+            bool nearLimit = state.UsableCapacity > 0 && weight / state.UsableCapacity >= settings.CargoLimitThreshold;
+            float reference = request.Signals?.Reference(element, preview: next) ?? stack.BuyReferencePrice;
+            return TradeCandidatePolicy.BuyPrice(buy, reference, settings.Stance, nearLimit,
+                settings.BuyPriceThresholdFactor, reference * settings.GoodBuyThreshold,
+                request.Signals?.Market(element, preview: next),
+                request.Signals == null ? town.GetDiscount(element, next.GetPrice(element, null!, false, null!)) : null,
+                saturation: Saturation(settings, state, stack, remaining)) == TradeBlockReason.None;
+        }
+
+        private static bool WouldResell(TradePlanningRequest request, TradeMarketSnapshot snapshot,
+            TradeSimulationState state, TradeMarketStack stack, int price, out int sale,
+            int pendingCount = 0, int pendingGold = 0, float weightAdjustment = 0)
+        {
+            sale = 0;
+            var settings = request.Settings;
+            var town = request.TownPrices;
+            if (town == null || !TradeCandidatePolicy.CanTradeByMode(stack.Item, settings.FoodTradingMode,
+                settings.LivestockTradingMode, settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, false))
+                return false;
+            var context = request.TradeContext;
+            var element = stack.EquipmentElement;
+            var next = SimulatedTownMarketData.PreviewTransfer(context.Logic.MarketData, element, -1);
+            if (next == null) return false;
+            sale = next.GetPrice(element, context.Party, true, context.Logic.OtherParty);
+            if (!request.HasPurchaseSignal || element.ItemModifier != null)
+                return TradeCandidatePolicy.SellPrice(settings, false, sale, stack.BuyReferencePrice,
+                    town.GetPremium(element, next.GetPrice(element, null!, false, null!)));
+
+            // Loot adds no cost or units to the weighted ledger. Include the
+            // staged conversion, which shares this purchase's final receipt.
+            var owned = snapshot.PlayerStacks.FirstOrDefault(s => s.IdentityKey == stack.IdentityKey);
+            var conversion = request.PriorRebuys.FirstOrDefault(q => q.Element.Equals(element));
+            int count = state.GetBoughtCount(stack.IdentityKey) + pendingCount + (conversion?.Quantity ?? 0);
+            int gold = state.GetBuyGold(stack.IdentityKey) + pendingGold + (conversion?.Cost ?? 0);
+            float cost = ProjectedCost(owned?.LedgerCount ?? 0, owned?.PurchasePrice ?? 0, count, gold, price);
+            if (request.Signals != null)
+            {
+                float weight = state.StartWeight + state.NetWeightAdded + weightAdjustment +
+                    (IsAnimalOrMount(stack.Item) ? 0 : stack.Weight * (pendingCount + 1));
+                bool pressure = state.UsableCapacity > 0 && weight / state.UsableCapacity >= settings.CargoLimitThreshold;
+                return VanillaSignals.AuthorizeSale(settings.Stance, VanillaSignals.ProfitBand(cost, sale),
+                    request.Signals.Market(element, preview: next), pressure);
+            }
+            return TradeCandidatePolicy.SellPrice(settings, true, sale, cost, null);
+        }
+
+        internal static float ProjectedCost(int ledgerCount, float average, int draftCount, int draftGold, int nextPrice) =>
+            (ledgerCount * average + (draftGold + nextPrice)) / (ledgerCount + draftCount + 1);
+
+        private static float Saturation(Settings settings, TradeSimulationState state, TradeMarketStack stack, int owned) =>
+            IsAnimalOrMount(stack.Item) ? 0f : TradeCandidatePolicy.SaturationCost(
+                settings.InventorySaturationResistance, owned, stack.Weight, state.UsableCapacity);
+
         private static bool IsAnimalOrMount(ItemObject item)
         {
             return item.IsAnimal || (item.IsMountable && item.HorseComponent != null);
@@ -929,18 +1100,25 @@ namespace TradeOptimizer
 
         private sealed class SwapCandidate
         {
-            public SwapCandidate(TradeMarketStack stack, float profitDensity, int sellPrice, float marketReference)
+            public SwapCandidate(TradeMarketStack stack, float profitDensity, int sellPrice, float marketReference,
+                float expected, float pressure)
             {
                 Stack = stack;
                 ProfitDensity = profitDensity;
                 SellPrice = sellPrice;
-                OpportunityCost = Math.Max(0, marketReference - sellPrice);
+                Market = marketReference;
+                Expected = expected;
+                Pressure = pressure;
+                OpportunityCost = Math.Max(0, expected - sellPrice);
             }
 
             public TradeMarketStack Stack { get; }
             public float ProfitDensity { get; }
             public int SellPrice { get; }
             public float OpportunityCost { get; }
+            public float Market { get; }
+            public float Expected { get; }
+            public float Pressure { get; }
         }
 
         private sealed class SwapCandidateSet

@@ -5,6 +5,19 @@ namespace TradeOptimizer.Tests
     public class TradePricingTests
     {
         [Theory]
+        [InlineData(false, 54, 765, false)]
+        [InlineData(true, 0, 0, false)]
+        [InlineData(true, 53, 765, false)]
+        [InlineData(true, 54, 764, false)]
+        [InlineData(true, 54, 765, true)]
+        [InlineData(true, 55, 765, false)]
+        [InlineData(true, 55, 781, true)]
+        public void AmitatysConversionRequiresBothReceipts(bool sale, int bought, int paid, bool expected)
+        {
+            Assert.Equal(expected, RoundTripQuote.Confirmed(sale, 54, 765, bought, paid));
+        }
+
+        [Theory]
         [InlineData(false, true, true, false, true)]
         [InlineData(false, true, true, true, false)]
         [InlineData(false, true, false, false, false)]
@@ -42,55 +55,53 @@ namespace TradeOptimizer.Tests
         }
 
         [Fact]
-        public void UntrackedConversionUsesTownDiscountWhileTrackedCrushStillRequiresGoodBuy()
+        public void ConversionRequiresKnownZeroHistoryEvenInAggressive()
         {
-            TradeBlockReason Check(int discount, bool tracked = false, float reference = 17.63f) =>
-                TradeCandidatePolicy.BuyPrice(16, reference, TradingStance.Aggressive, false, .8f,
-                    reference * .5f, null, discount, tracked);
-            Assert.Equal(TradeBlockReason.None, Check(23));
-            Assert.Equal(TradeBlockReason.PriceThreshold, Check(0));
-            Assert.Equal(TradeBlockReason.NoProfitExpected, Check(23, reference: 16));
-            Assert.NotEqual(TradeBlockReason.None, Check(23, tracked: true));
-            var totals = new RoundTripTotals();
-            Assert.True(totals.TryAdd(13, 16, null, 100, 3, 100, 16));
-            Assert.False(totals.TryAdd(12, 15, null, 100, 3, 100, 16));
-        }
-
-        [Fact]
-        public void TrackedSalesStopAtCostEvenIfTheSpreadExceedsTheProfit()
-        {
-            var totals = new RoundTripTotals();
-            Assert.True(totals.TryAdd(12, 15, 10, 100, 10, 100, 15));
-            Assert.True(totals.TryAdd(11, 14, 10, 100, 10, 100, 15));
-            Assert.False(totals.TryAdd(10, 13, 10, 100, 10, 100, 15));
-            Assert.Equal(2, totals.Quantity);
-            Assert.Equal(23, totals.Revenue);
-            Assert.Equal(29, totals.Cost);
+            var settings = new Settings();
+            settings.TradingStanceDropdown.SelectedIndex = 2;
+            settings.LootHandlingDropdown.SelectedIndex = 1;
+            Assert.Equal(LootHandlingMode.ConvertToTradeXp, settings.LootHandling);
+            Assert.Equal("Convert to Trade XP", settings.LootHandlingDropdown.SelectedValue.ToString());
+            Assert.False(TradeCandidatePolicy.CanConvert(null));
+            Assert.False(TradeCandidatePolicy.CanConvert(1));
+            Assert.False(TradeCandidatePolicy.CanConvert(499));
+            Assert.True(TradeCandidatePolicy.CanConvert(0));
         }
 
         [Theory]
-        [InlineData(10, 10, 12, 100, 10, 100, 15)]
-        [InlineData(9, 10, 12, 100, 10, 100, 15)]
-        [InlineData(11, 10, 12, 10, 10, 100, 15)]
-        [InlineData(11, 10, 13, 100, 1, 100, 15)]
-        [InlineData(11, 10, 13, 100, 10, 12, 15)]
-        [InlineData(11, 10, 13, 100, 10, 100, 12)]
-        public void RejectedFirstPairLeavesNothingToRebuy(int sale, int basis, int buy, int gold,
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ConversionUsesOpeningStackPressureAndOrdinaryBuyRules(bool vanilla)
+        {
+            TradeBlockReason Check(int owned, bool green) =>
+                TradeCandidatePolicy.BuyPrice(16, 17.63f, TradingStance.Aggressive, false, .8f,
+                    8.815f, vanilla ? (green ? 2 : 0) : (int?)null, green ? 23 : 0,
+                    saturation: TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
+            Assert.Equal(TradeBlockReason.None, Check(54, true));
+            Assert.Equal(TradeBlockReason.PriceThreshold, Check(54, false));
+            Assert.Equal(TradeBlockReason.InventorySaturation, Check(561, true));
+        }
+
+        [Theory]
+        [InlineData(11, 12, 10, 10, 100, 15)]
+        [InlineData(11, 13, 100, 1, 100, 15)]
+        [InlineData(11, 13, 100, 10, 12, 15)]
+        [InlineData(11, 13, 100, 10, 100, 12)]
+        public void RejectedFirstPairLeavesNothingToRebuy(int sale, int buy, int gold,
             int budget, int cap, int buyLimit)
         {
             var totals = new RoundTripTotals();
-            Assert.False(totals.TryAdd(sale, buy, basis, gold, budget, cap, buyLimit));
+            Assert.False(totals.TryAdd(sale, buy, gold, budget, cap, buyLimit));
             Assert.Equal(0, totals.Quantity);
         }
 
         [Fact]
-        public void RebuyCanStopAtBudgetAndLeaveRoomForOrdinaryPurchases()
+        public void ConversionCannotExceedNetBudget()
         {
             var totals = new RoundTripTotals();
-            Assert.True(totals.TryAdd(12, 14, 10, 100, 2, 100, 15));
-            Assert.False(totals.TryAdd(11, 13, 10, 100, 2, 100, 15));
+            Assert.True(totals.TryAdd(13, 16, 100, 3, 100, 16));
+            Assert.False(totals.TryAdd(12, 15, 100, 3, 100, 16));
             Assert.Equal(1, totals.Quantity);
-            Assert.Equal(14, totals.Cost);
         }
 
         [Fact]
