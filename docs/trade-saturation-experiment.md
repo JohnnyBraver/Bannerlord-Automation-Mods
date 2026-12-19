@@ -117,6 +117,17 @@ This does not isolate the effect of skill. Neither terminal valuation charges
 travel time or limits merchant cash. Use these results for model selection,
 not as a forecast of realized campaign income or XP.
 
+## Prosperity snapshots verified on 19 December
+
+The 15:50:16 UTC export matches the 13:48:07 Trade 273 save. The 15:51:09 export matches the 13:47:34 Trade 56 save. Both pairs have identical campaign time, party data and market records for all 53 towns. Both new exports contain 53 positive town prosperity values and zero export errors. Join earlier routes by save and settlement ID. The Trade 18 export has no matching prosperity snapshot.
+
+| Trade skill | Lowest | Median | Highest |
+| --- | ---: | ---: | ---: |
+| 273 | Tyal 1,270 | 4,114 | Sanala 6,625 |
+| 56 | Odokh 1,466 | 3,986 | Ortysia 7,852 |
+
+These snapshots support grouping results by prosperity without changing the original routes or quotes. The captured market data already reflects local conditions. Avoid applying a second prosperity multiplier to observed prices or demand.
+
 ## Deferred question about shallow towns
 
 Full Dump measures local liquidity. In a shallow town, a steep projected

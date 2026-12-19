@@ -24,18 +24,6 @@ namespace TradeOptimizer.Tests
                 new[] { (new TaleWorlds.Core.ItemRosterElement(item, bought), paid) }));
         }
 
-        [Theory]
-        [InlineData(false, true, true, false, true)]
-        [InlineData(false, true, true, true, false)]
-        [InlineData(false, true, false, false, false)]
-        [InlineData(false, false, true, false, false)]
-        [InlineData(true, false, false, true, true)]
-        public void CaravanDraftsRespectOptInAndExistingTransfers(bool manual, bool enabled, bool autoDraft,
-            bool pending, bool expected)
-        {
-            Assert.Equal(expected, TradeCandidatePolicy.CaravanDraftBlock(manual, enabled, autoDraft, pending) == null);
-        }
-
         [Fact]
         public void OptionalStaticMarketsRequirePricingInformation()
         {

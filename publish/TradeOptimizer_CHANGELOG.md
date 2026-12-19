@@ -4,7 +4,7 @@
 
 Requires Settlement Automation Core v0.7.1 or newer for purchase history and multi-transaction trading.
 
-- **Market Saturation Resistance** adds the simulated percentage drop in a town's bid after selling your unreserved stack to the margin required for another unit, scaled by the resale reference. All stances default to 100%. Set it to 0 for cargo resistance alone. Converting existing goods to Trade XP keeps the cargo check alone.
+- **Market Saturation Resistance** adds the simulated percentage drop in a town's bid after selling your unreserved stack to the margin required for another unit, scaled by the resale reference. All stances default to 100%. Set 200% to double the penalty. Set it to 0 for cargo resistance alone. Converting existing goods to Trade XP keeps the cargo check alone.
 - Town planning logs include the settlement ID and prosperity.
 
 ### Fixed
@@ -30,7 +30,7 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 - **Custom Buy Price Threshold** uses the visible town discount in Vanilla Progression mode. At 0.80, green prices pass the ordinary price check. The planner updates the discount after each transfer and still checks estimated profit, cargo, category rules and spending limits.
 - **Village and caravan trading** in Vanilla Progression starts with profitable tracked sales at Tier 1. Market purchases require a live Tier 2 merchant comparison. Use Auto on a caravan trade screen. Prices from earlier settlement visits are never carried into caravan trades.
 - **Merchant gold** can now trigger a swap in Balanced and Aggressive. The optimizer can buy goods to help the trader pay for a qualifying sale. Swap Opportunity Cost limits overpayment against the sale premium. Set it to 0 to disable swaps.
-- **MCM** separates item categories, pricing, cargo, loot, surplus food and purchase limits. Surplus Food Stock Limit rounds to the nearest 10 units per food type and caps at 200. Existing values follow the same rules.
+- **MCM** separates item categories, pricing, cargo, loot and purchase limits. Food follows the usual sale rules and Core reservations.
 - **Information Access** replaces the separate market and purchase history overrides. Vanilla Progression follows your Trade perks. All Trade Information grants both signals and purchase tracking wherever the comparison exists. Old overrides reset to Vanilla Progression.
 - **Purchase Limits** share one scope. Set maximum units and maximum value independently, with zero disabling each. Both start off so old inactive slider values cannot enable limits. Reapply any previous caps.
 - **Cargo Selectivity Threshold** governs Balanced pricing near capacity. Ordinary buys, sale conflicts and XP conversion share the same marginal price checks.
@@ -40,12 +40,10 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Added
 
-- Manual settlement drafts respect current Core reservations and the surplus food policy. Caravan drafts skip negative profit rows and log displayed and executable prices for each commodity.
-- **Draft on Caravan Trade Screen** optionally prepares an exchange when you choose to trade in caravan dialogue. Default off. You review and confirm the draft. Manual Auto clicks, skipped runs and draft results appear in the Trade Optimizer log.
+- Manual settlement drafts respect current Core reservations and the food category policy. Caravan drafts skip negative profit rows and log displayed and executable prices for each commodity.
 - **Convert to Trade XP** replaces Price Crush in the same dropdown slot. Automatic town trade can sell and rebuy unreserved goods only with Tier 1 access and a fully untracked remainder. The buy must qualify after permanent sales and saturation. Additional purchases are optional. Conversion spends the spread and requires a later profitable sale for XP.
 - **Aggressive** keeps its regular buy limit near capacity and accepts qualifying profitable sales. Conversion never repurchases tracked units.
 - **Rumor Weight** defaults to 25%. Before Tier 2, Vanilla Progression can rank eligible buys using visible resale rumors. Set 0% to ignore them or 100% for rumor-only ranking estimates where available. Purchase costs and eligibility stay unchanged.
-- **Sell Surplus Food** is optional in Balanced and Aggressive with Tier 1. Its relaxed threshold defaults to market price above 100 units per food type. Preserve XP can sell the purchased portion of mixed food at break-even or better. Core reservations still apply.
 - Reports show confirmed swaps, split sales and XP conversion costs. Inventory logs distinguish tracked purchases from untracked stock, which can include loot, gifts and production.
 
 ### Fixed

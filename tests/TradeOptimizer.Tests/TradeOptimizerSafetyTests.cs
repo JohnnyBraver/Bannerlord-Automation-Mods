@@ -7,10 +7,8 @@ namespace TradeOptimizer.Tests
     public class TradeOptimizerSafetyTests
     {
         [Fact]
-        public void StockAndValueSlidersSnapAndClamp()
+        public void ValueSliderSnapsAndClamps()
         {
-            Assert.Equal(200, TradeSettingSteps.FoodStock(int.MaxValue));
-            Assert.Equal(110, TradeSettingSteps.FoodStock(105));
             Assert.Equal(0, TradeSettingSteps.ValueLimit(0));
             Assert.Equal(1000, TradeSettingSteps.ValueLimit(750));
             Assert.Equal(50000, TradeSettingSteps.ValueLimit(int.MaxValue));

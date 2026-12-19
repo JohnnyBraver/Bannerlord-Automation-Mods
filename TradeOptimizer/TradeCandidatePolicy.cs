@@ -9,13 +9,6 @@ namespace TradeOptimizer
         internal static bool AllowsMarket(bool village, bool caravan, bool tier1, bool tier2) =>
             (!village && !caravan) || tier1 || tier2;
 
-        internal static string? CaravanDraftBlock(bool manual, bool enabled, bool autoDraft, bool hasDraft)
-        {
-            if (manual) return null;
-            if (!enabled || !autoDraft) return "Automatic caravan drafts disabled.";
-            return hasDraft ? "Existing draft left unchanged." : null;
-        }
-
         internal static bool VisibleProfit(float cost, int quote) =>
             cost > 0 && quote > cost && System.Math.Round(cost) > 0 && System.Math.Round(cost) < quote * 0.95f;
 

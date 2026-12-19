@@ -10,6 +10,8 @@ namespace TradeOptimizer.Tests
     public class TradeCandidatePolicyTests
     {
         [Theory]
+        [InlineData(30, 15, 200, 32)]
+        [InlineData(30, 15, 150, 24)]
         [InlineData(30, 15, 100, 16)]
         [InlineData(30, 15, 50, 8)]
         [InlineData(30, 15, 0, 0)]
