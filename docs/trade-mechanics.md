@@ -83,11 +83,42 @@ The town must offer the item. Check the ordinary marginal buy signal, cargo sele
 
 Manual settlement drafts use current Core reservations on the live roster, including Party Manager food targets. Caravan drafts use locks alone and skip negative profit rows. A pending manual sale blocks a buy of the same item. Once a draft is cleared the item is eligible again. Use Maximum Units per Item with Total Inventory scope to limit repeated purchases across towns. Aggressive accepts even a small positive projected margin on a qualifying buy.
 
+### Live campaign results, 2026-12-19
+
+**Confirmed food consumption.** The player confirmed that troops ate one grain between Dunglanys and Aster. Physical grain fell from 266 to 265 while the purchase ledger stayed at 258 units at 7d each. The untracked remainder fell from eight to seven. For a mixed stack this has the same accounting effect as consuming untracked food first. The test establishes how the counts changed. It does not establish that the game selects individual units by origin.
+
+The same campaign confirmed both legs of two conversions and the subsequent profitable sales. Match the dated entries in `TradeOptimizer_Log.txt` with the receipts in `SettlementAutomationCore_Log.txt`. Each conversion left eight reserved units untouched.
+
+| Event | Owned | Ledger | Untracked | Recorded average |
+|---|---:|---:|---:|---:|
+| Meat before conversion at Marunath, 08:18:15 | 526 | 0 | 526 | — |
+| Meat at Ebereth, 08:21:26 | 526 | 518 | 8 | 20.74d |
+| Meat after selling 67 for 1,916d at Dunglanys, 08:21:52 | 459 | 451 | 8 | 20.74d |
+| Grain before conversion at Dunglanys, 08:21:52 | 266 | 0 | 266 | — |
+| Grain at Aster after consumption, 08:24:32 | 265 | 258 | 7 | 7.00d |
+| Grain after selling 257 for 2,395d at Car Banseth, 08:24:58 | 8 | 1 | 7 | 7.00d |
+
+Marunath bought 518 slaughtered meat for 9,290d and sold it back for 10,743d, costing the player 1,453d. Dunglanys bought 258 grain for 1,526d and sold it back for 1,806d, costing 280d. In both cases the next settlement confirmed the purchase quantity and average. Later sales reduced the ledger by exactly the quantity sold and preserved the average. The grain sale left one tracked unit alongside seven untracked units because the reserve protected eight total. The logs did not measure XP awarded.
+
+#### Loot covered by an existing purchase record
+
+The player reported looting cheese after leaving Car Banseth. The logs show a net gain of two units by Druimmor, with no recorded cheese purchase, sale or XP conversion. Party Manager reserved eight throughout.
+
+| Settlement and time | Owned | Ledger | Untracked | Average cost | Above reserve |
+|---|---:|---:|---:|---:|---:|
+| Car Banseth, 08:24:58 | 8 | 33 | 0 | 32.56d | 0 |
+| Druimmor, 08:36:16 | 10 | 33 | 0 | 32.56d | 2 |
+| Car Banseth, 08:36:35 | 9 | 33 | 0 | 32.56d | 1 |
+
+The existing record covered both additional units. Trade Optimizer counted all ten as tracked and evaluated the surplus against the unchanged 32.56d average. The ledger still exceeded physical stock by 24 units on return. The logs do not establish why one cheese disappeared on the way back.
+
+This confirms that zero untracked units can include loot. Aster also showed eight beer owned against 126 recorded purchases, but only the cheese test followed a reported loot gain. Druimmor offered 17d and Car Banseth offered 28d, so the optimizer held the cheese at both stops. Profit credit and XP from selling loot covered by an existing record remain unverified.
+
 ### Conversion receipts
 
 Starting over the usable cargo limit does not prevent a cargo-neutral conversion. Core uses the same provider's earlier exact sales minus repurchases of the same equipment element. Restoration is bounded by the weight released since opening. The larger of ordinary headroom and this allowance applies to the staged buy. Ordinary purchases continue to see the actual remaining balance. Animal slots, reservations and gold limits are unchanged.
 
-For the Marunath example, 526 fully untracked meat with six reserved leaves at most 520 to sell and repurchase. Check the actual reservation on entry. A 521st unit needs ordinary capacity. The purchase signal, saturation, full quote and immediate resale check still apply. Look for `[XP conversion skipped]` for the reason or `[XP conversion planned]` for the proposed amounts. If staging fails, check Core for a rejected transfer. Only count a conversion after the sale receipt and final `[XP conversion]` message.
+The automated overweight test uses 526 meat with six reserved, allowing 520 to sell and repurchase. A 521st unit needs ordinary capacity. The live Marunath conversion above had eight reserved and 94.8 free cargo, so it did not exercise the overweight exception. The purchase signal, saturation, full quote and immediate resale check still apply. Look for `[XP conversion skipped]` for the reason or `[XP conversion planned]` for the proposed amounts. If staging fails, check Core for a rejected transfer. Only count a conversion after the sale receipt and final `[XP conversion]` message.
 
 Regression case from Amitatys: sell 54 clay for 640d and repurchase 54 for 765d without any other sale. Both staged inventories share rosters, so the final roster can match the initial one before the first confirmation. Core must check each batch's own transfer history before treating it as empty. Expect two confirmations, a net cost of 125d and 54 newly tracked units for a fully untracked stack. The sale callback checks item, quantity and total. The final purchase receipt can include further purchases after the exact staged repurchase. A purchase receipt alone cannot establish success.
 
