@@ -1,5 +1,7 @@
 # Offline trade benchmark
 
+The [experiment notes](../../docs/trade-saturation-experiment.md) connect the replay results to live trades and explain the limits of each model.
+
 Run with Python 3.10+ and Core's settlement export. Load a campaign, run
 `settlement_automation.export_settlements` without filters, and retain the matching
 SandBox map. No game process is needed during replay.
