@@ -6,6 +6,8 @@ Required by Trade Optimizer v0.8.0. The existing single-transaction provider int
 
 ### Changed
 
+- Staged exact exchanges now check net spending within each transaction. Every order must fill at its quoted total and both parties must be able to settle before the next transaction.
+
 - Routine requests now default to 1.30 so a neutral town tooltip alone can verify the opening single-item quote. Existing saved limits are preserved.
 
 ### Fixed

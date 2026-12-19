@@ -47,7 +47,7 @@ namespace SettlementAutomationCore
     {
         public List<TradeAction> Actions { get; }
 
-        // For ordinary free trade, settle both directions together. Requires
+        // Within a single history, settle both directions together. Requires
         // distinct stacks and an exact gold total for every buy and sale.
         public bool RequireExactExchange { get; set; }
 

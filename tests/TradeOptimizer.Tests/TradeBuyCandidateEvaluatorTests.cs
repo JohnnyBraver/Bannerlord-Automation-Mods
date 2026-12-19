@@ -316,15 +316,15 @@ namespace TradeOptimizer.Tests
         }
 
         [Fact]
-        public void AggressiveCanAddToARebuyUntilTheVisitCap()
+        public void AggressiveCanAddUntilTheVisitCap()
         {
             var input = ViableInput();
             input.Stance = TradingStance.Aggressive;
-            input.PriorRebuyCount = 2;
+            input.BoughtSoFar = 2;
             input.PurchaseLimitScope = BuyCapMode.PerVisit;
             input.MaxStackSizeToBuy = 3;
             Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
-            input.BoughtSoFar = 1;
+            input.BoughtSoFar = 3;
             Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
         }
 

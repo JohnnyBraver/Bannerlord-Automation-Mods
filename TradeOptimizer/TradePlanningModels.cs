@@ -55,7 +55,7 @@ namespace TradeOptimizer
             TradeContext tradeContext,
             Settings settings,
             IEnumerable<string>? excludedItemKeys,
-            bool applyTransfers, bool automatic = false, bool initialSales = false, IReadOnlyList<RoundTripQuote>? rebuys = null)
+            bool applyTransfers, bool automatic = false, bool staged = false)
         {
             InventoryVm = inventoryVm ?? throw new ArgumentNullException(nameof(inventoryVm));
             RunSellPhase = runSellPhase;
@@ -69,8 +69,7 @@ namespace TradeOptimizer
             ExcludedItemKeys = new HashSet<string>(excludedItemKeys ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
             ApplyTransfers = applyTransfers;
             Automatic = automatic;
-            InitialSales = initialSales;
-            PriorRebuys = rebuys ?? Array.Empty<RoundTripQuote>();
+            Staged = staged;
         }
 
         public SPInventoryVM InventoryVm { get; }
@@ -85,8 +84,7 @@ namespace TradeOptimizer
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
         public bool Automatic { get; }
-        public bool InitialSales { get; }
-        public IReadOnlyList<RoundTripQuote> PriorRebuys { get; }
+        public bool Staged { get; }
     }
 
     internal sealed class TradeMarketStack
@@ -260,8 +258,15 @@ namespace TradeOptimizer
     {
         private readonly Dictionary<string, int> _boughtQuantities = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _buyGoldByKey = new Dictionary<string, int>(StringComparer.Ordinal);
-        private readonly Dictionary<string, int> _soldQuantities = new Dictionary<string, int>(StringComparer.Ordinal);
-        private readonly Dictionary<string, int> _extraSoldQuantities = new Dictionary<string, int>(StringComparer.Ordinal);
+        internal readonly Dictionary<string, CargoPosition> Cargo = new(StringComparer.Ordinal);
+        public int BuyIterations { get; set; }
+        public int Purchases { get; private set; }
+        public int Sales { get; private set; }
+        public void Sell(string key, int price)
+        {
+            Cargo[key].Sell(price);
+            Sales++;
+        }
 
         public TradeSimulationState(int currentBalance, int currentMerchantGold, float startWeight, float usableCapacity)
         {
@@ -289,39 +294,18 @@ namespace TradeOptimizer
             return _buyGoldByKey.TryGetValue(identityKey, out int gold) ? gold : 0;
         }
 
-        public int GetSoldCount(string identityKey)
-        {
-            return _soldQuantities.TryGetValue(identityKey, out int count) ? count : 0;
-        }
+        public int GetSoldCount(string key) => Cargo.TryGetValue(key, out var cargo) ? cargo.Sold : 0;
 
-        public int GetExtraSoldCount(string identityKey)
-        {
-            return _extraSoldQuantities.TryGetValue(identityKey, out int count) ? count : 0;
-        }
-
-        public int GetOwnedCount(TradeMarketSnapshot snapshot, string identityKey)
-        {
-            int baseOwned = snapshot.PlayerStacks
-                .Where(stack => stack.IdentityKey == identityKey)
-                .Sum(stack => stack.InitialCount);
-            return baseOwned + GetBoughtCount(identityKey) - GetSoldCount(identityKey) - GetExtraSoldCount(identityKey);
-        }
+        public int GetOwnedCount(string key) =>
+            (Cargo.TryGetValue(key, out var cargo) ? cargo.Owned - cargo.Sold : 0) + GetBoughtCount(key);
 
         public void RecordBought(string identityKey, int quantity, int gold)
         {
+            Purchases += quantity;
             _boughtQuantities[identityKey] = GetBoughtCount(identityKey) + quantity;
             _buyGoldByKey[identityKey] = GetBuyGold(identityKey) + gold;
         }
 
-        public void RecordSold(string identityKey, int quantity)
-        {
-            _soldQuantities[identityKey] = GetSoldCount(identityKey) + quantity;
-        }
-
-        public void RecordExtraSold(string identityKey, int quantity)
-        {
-            _extraSoldQuantities[identityKey] = GetExtraSoldCount(identityKey) + quantity;
-        }
     }
 
     internal sealed class PlannedTradeAction
@@ -402,6 +386,11 @@ namespace TradeOptimizer
 
     internal sealed class TradePlan
     {
+        internal TradeSimulationState Projection { get; }
+        internal Dictionary<string, CargoPosition> Cargo => Projection.Cargo;
+
+        internal TradePlan(TradeSimulationState? projection = null) =>
+            Projection = projection ?? new TradeSimulationState(0, 0, 0, 0);
         private readonly List<PlannedTradeAction> _actions = new List<PlannedTradeAction>();
         private readonly List<TradeDecisionTrace> _blockedCandidates = new List<TradeDecisionTrace>();
         public IReadOnlyList<PlannedTradeAction> Actions => _actions;
@@ -488,14 +477,14 @@ namespace TradeOptimizer
                 .ToList();
         }
 
-        public TradeProposal ToTradeProposal()
+        public TradeProposal ToTradeProposal(bool staged = false)
         {
             bool exact = _actions.Any(a => a.Phase == TradePlanPhase.MerchantSwap || a.Phase == TradePlanPhase.MarginSwap);
             var actions = ToAggregatedActions()
                 .Select(action => new TradeAction(
                     action.EquipmentElement,
                     action.Quantity,
-                    ToCoreActionType(action.Kind)) { ExpectedGold = exact ? action.Gold : null })
+                    ToCoreActionType(action.Kind)) { ExpectedGold = staged || exact ? action.Gold : null })
                 .ToList();
             return new TradeProposal(actions) { RequireExactExchange = exact };
         }

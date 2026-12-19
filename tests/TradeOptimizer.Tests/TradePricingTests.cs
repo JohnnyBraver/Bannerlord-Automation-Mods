@@ -11,10 +11,17 @@ namespace TradeOptimizer.Tests
         [InlineData(true, 54, 764, false)]
         [InlineData(true, 54, 765, true)]
         [InlineData(true, 55, 765, false)]
-        [InlineData(true, 55, 781, true)]
+        [InlineData(true, 55, 781, false)]
         public void AmitatysConversionRequiresBothReceipts(bool sale, int bought, int paid, bool expected)
         {
-            Assert.Equal(expected, RoundTripQuote.Confirmed(sale, 54, 765, bought, paid));
+            var item = new TaleWorlds.Core.EquipmentElement(new TaleWorlds.Core.ItemObject("clay"), null, null!, false);
+            var proposal = new SettlementAutomationCore.TradeProposal(new()
+            {
+                new SettlementAutomationCore.TradeAction(item, 54, SettlementAutomationCore.TradeActionType.Buy) { ExpectedGold = 765 }
+            });
+            Assert.Equal(expected, TradeOperation.Matches(proposal, sale,
+                System.Array.Empty<(TaleWorlds.Core.ItemRosterElement, int)>(),
+                new[] { (new TaleWorlds.Core.ItemRosterElement(item, bought), paid) }));
         }
 
         [Theory]

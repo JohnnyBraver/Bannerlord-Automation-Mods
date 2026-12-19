@@ -20,7 +20,7 @@ namespace TradeOptimizer.Tests
         public void AnalyzeMarket_DoesNotRunSecondSellSimulationForSplitTransactions()
         {
             string source = ReadSource("TradeOptimizer", "TradeOptimizerProvider.cs");
-            string analyzeMarket = SliceMethod(source, "private static TradeProposal Analyze(");
+            string analyzeMarket = SliceMethod(source, "private static TradePlan? Analyze(");
 
             Assert.DoesNotContain("SimulateAndCollectOrders", analyzeMarket);
         }
@@ -77,10 +77,10 @@ namespace TradeOptimizer.Tests
         public void Provider_UsesPlannerRecordedActionsInsteadOfInventoryDiff()
         {
             string source = ReadSource("TradeOptimizer", "TradeOptimizerProvider.cs");
-            string analyzeMarket = SliceMethod(source, "private static TradeProposal Analyze(");
+            string analyzeMarket = SliceMethod(source, "private static TradePlan? Analyze(");
 
             Assert.Contains("TradingEngine.PlanOptimization", analyzeMarket);
-            Assert.Contains("plan.ToTradeProposal()", analyzeMarket);
+            Assert.Contains("TradeOperation.Compile", source);
             Assert.DoesNotContain("finalPlayerCounts", analyzeMarket);
             Assert.DoesNotContain("eqElementMap", analyzeMarket);
         }
@@ -89,10 +89,12 @@ namespace TradeOptimizer.Tests
         public void Provider_HonorsSimulationModeBeforeReturningExecutableTrades()
         {
             string source = ReadSource("TradeOptimizer", "TradeOptimizerProvider.cs");
-            string analyzeMarket = SliceMethod(source, "private static TradeProposal Analyze(");
-
-            Assert.Contains("if (settings.SimulationMode)", analyzeMarket);
-            Assert.Contains("return new TradeProposal(actions);", analyzeMarket);
+            foreach (var signature in new[] { "public TradeSequence? PlanSequence(", "public TradeProposal AnalyzeMarket(" })
+            {
+                var body = SliceMethod(source, signature);
+                Assert.Contains("SimulationMode", body);
+                Assert.Contains("Empty()", body);
+            }
         }
 
         [Fact]

@@ -167,17 +167,23 @@ namespace SettlementAutomationCore
             sales > 0 && buys > 0 && sales - buys <= merchantGold && buys - sales <= playerGold &&
             playerGold + sales <= int.MaxValue && merchantGold + buys <= int.MaxValue;
 
+        internal static bool CanStageExchange(TradeProposal proposal, int playerGold, int merchantGold)
+        {
+            var actions = proposal.Actions;
+            if (actions.Any(a => a.Quantity <= 0 || !(a.ExpectedGold > 0) ||
+                    (a.ActionType != TradeActionType.Buy && a.ActionType != TradeActionType.Sell)) ||
+                actions.Select(a => a.EquipmentElement).Distinct().Count() != actions.Count) return false;
+            long sales = actions.Where(a => a.ActionType == TradeActionType.Sell).Sum(a => (long)a.ExpectedGold!.Value);
+            long buys = actions.Where(a => a.ActionType == TradeActionType.Buy).Sum(a => (long)a.ExpectedGold!.Value);
+            return CanSettle(sales, buys, playerGold, merchantGold);
+        }
+
         private static TradeContext? TryExactExchange(TradeProposal proposal, TradeContext context,
             TradeBatch batch, AutomationMarketReport report, string provider)
         {
             var logic = batch.Logic;
+            if (!CanStageExchange(proposal, context.AvailableGold, context.AvailableMerchantGold)) return null;
             var actions = proposal.Actions;
-            if (actions.Any(a => a.Quantity <= 0 || !(a.ExpectedGold > 0) ||
-                    (a.ActionType != TradeActionType.Buy && a.ActionType != TradeActionType.Sell)) ||
-                actions.Select(a => a.EquipmentElement).Distinct().Count() != actions.Count) return null;
-            long sales = actions.Where(a => a.ActionType == TradeActionType.Sell).Sum(a => (long)a.ExpectedGold!.Value);
-            long buys = actions.Where(a => a.ActionType == TradeActionType.Buy).Sum(a => (long)a.ExpectedGold!.Value);
-            if (!CanSettle(sales, buys, context.AvailableGold, context.AvailableMerchantGold)) return null;
 
             // Preserve previous providers' drafts, including mandatory repurchases.
             // Vanilla reverses the latest units of a stack at their original prices.
@@ -277,7 +283,16 @@ namespace SettlementAutomationCore
                     int offset = index + entry.Value.Batches.Count - depth;
                     if (offset < 0) continue;
                     var proposal = entry.Value.Batches[offset];
-                    foreach (var action in proposal.Actions)
+                    // A linked exchange settles at the end of this history. All
+                    // legs are checked before any batch can commit.
+                    bool linked = proposal.RequireExactExchange;
+                    float opening = context.CargoCapacityBalance;
+                    if (linked && !CanStageExchange(proposal, context.AvailableGold, context.AvailableMerchantGold))
+                    {
+                        Helpers.Logger.WriteLog(entry.Key.ProviderName, "Staged exchange rejected, invalid orders or insufficient net funds.");
+                        return entry.Key;
+                    }
+                    foreach (var action in proposal.Actions.OrderBy(a => linked && a.ActionType == TradeActionType.Buy))
                     {
                         bool buy = action.ActionType == TradeActionType.Buy;
                         if ((!buy && action.ActionType != TradeActionType.Sell) || action.Quantity <= 0 ||
@@ -309,12 +324,15 @@ namespace SettlementAutomationCore
                             restore = StagedRestoration(initial.CargoCapacityBalance, context.CargoCapacityBalance,
                                 action.EquipmentElement.Item.Weight, outstanding);
                         }
+                        if (linked && buy && context.EnforceCargoLimit)
+                            restore = Math.Max(restore, StagedRestoration(opening, context.CargoCapacityBalance,
+                                action.EquipmentElement.Item.Weight, action.Quantity));
                         context = ExecuteTradeProposal(single, context, logic, report, entry.Key.ProviderName,
                             AutomationTransactionStage.FreeTrade, batch.Reports, exactQuantity: true, restoreQuantity: restore);
                         int total = (logic.TransactionDebt - debt) * (buy ? 1 : -1);
                         var fills = buy ? logic.GetBoughtItems() : logic.GetSoldItems();
                         if (total <= 0 || (action.ExpectedGold.HasValue && total != action.ExpectedGold.Value)
-                            || total > limit
+                            || (!linked && total > limit)
                             || !fills.Any(f => f.Item1.EquipmentElement.Equals(action.EquipmentElement) &&
                                 f.Item1.Amount == action.Quantity))
                         {
@@ -324,6 +342,7 @@ namespace SettlementAutomationCore
                             return entry.Key;
                         }
                     }
+                    if (linked && (context.AvailableMerchantGold < 0 || context.AvailableGold < 0)) return entry.Key;
                     batch.Receipts.Add(proposal);
                 }
             }

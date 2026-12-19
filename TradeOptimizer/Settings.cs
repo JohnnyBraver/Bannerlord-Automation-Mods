@@ -307,13 +307,13 @@ namespace TradeOptimizer
         public bool EnableMarginSwapping => Stance != TradingStance.Selective && SwapOpportunityCostPercent > 0;
 
         [SettingPropertyDropdown("Untracked Goods", RequireRestart = false,
-            HintText = "Profit uses ordinary sales. Convert to Trade XP sells and rebuys unreserved units of fully untracked stacks on automatic town entry when the buy signal and saturation check pass. Costs the spread. XP requires a later profitable sale. Liquidate sells fully untracked goods at any positive price. Without Tier 1 access all modes use Profit.", Order = 0)]
+            HintText = "Profit uses ordinary sales. Convert to Trade XP sells and rebuys the unreserved, untracked remainder after planned trades on automatic town entry when the buy signal and saturation check pass. Costs the spread. XP requires a later profitable sale. Liquidate sells fully untracked goods at any positive price. Without Tier 1 access all modes use Profit.", Order = 0)]
         [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
         public Dropdown<LootHandlingModeOption> LootHandlingDropdown { get; set; } =
             new Dropdown<LootHandlingModeOption>(LootHandlingModeOptions, 1);
 
         [SettingPropertyBool("Preserve XP", RequireRestart = false,
-            HintText = "With Tier 1, separate purchased units from untracked units in mixed sales to protect their average sale price. Automatic trade reassesses the remainder after confirmation. Manual drafts stop at the split.", Order = 1)]
+            HintText = "With Tier 1, separate purchased units from untracked units in mixed sales to protect their average sale price. Automatic trade splits the receipt if cheaper units would lower the tracked average. Manual drafts stop at the split.", Order = 1)]
         [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
         public bool PreserveXp { get; set; } = true;
 
@@ -384,7 +384,6 @@ namespace TradeOptimizer
         // Helper properties for cleaner logic access
         public TradingStance Stance => TradingStanceDropdown.SelectedValue.Value;
         public LootHandlingMode LootHandling => LootHandlingDropdown.SelectedValue.Value;
-        public bool ShouldSplitTransactions => PreserveXp && PricingService.HasTier1Perks();
 
         public TradingMode FoodTradingMode => FoodTradingModeDropdown.SelectedValue.Value;
         public BuyCapMode PurchaseLimitScope => PurchaseLimitScopeDropdown.SelectedValue.Value;

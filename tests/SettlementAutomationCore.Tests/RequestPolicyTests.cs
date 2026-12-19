@@ -14,6 +14,26 @@ namespace SettlementAutomationCore.Tests
     public class RequestPolicyTests
     {
         [Fact]
+        public void PenCannocStagedExchangeRequiresOnlyTheNetSpend()
+        {
+            var actions = new List<TradeAction>();
+            void Add(string id, int quantity, int total, TradeActionType type) =>
+                actions.Add(new TradeAction(new EquipmentElement(new ItemObject(id), null, null!, false),
+                    quantity, type) { ExpectedGold = total });
+            Add("grain", 146, 1190, TradeActionType.Sell);
+            // Aggregate purchases to isolate the purse check.
+            Add("basket", 79, 7766, TradeActionType.Buy);
+            var proposal = new TradeProposal(actions) { RequireExactExchange = true };
+            Assert.True(SubModule.CanStageExchange(proposal, 6576, 0));
+            Assert.False(SubModule.CanStageExchange(proposal, 6575, 0));
+            actions.Add(actions[0]);
+            Assert.False(SubModule.CanStageExchange(proposal, 6576, 0));
+            actions.RemoveAt(2);
+            actions[0].ExpectedGold = null;
+            Assert.False(SubModule.CanStageExchange(proposal, 6576, 0));
+        }
+
+        [Fact]
         public void PenCannocExactExchangeCanReplaceCargoButCannotIncreaseTheDeficit()
         {
             const float opening = -688.2f;

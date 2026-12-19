@@ -75,7 +75,7 @@ namespace SettlementAutomationCore.Tests
             string smithingProvider = File.ReadAllText(Path.Combine(root, "SmithingOptimizer", "SmithingOptimizerProvider.cs"));
 
             Assert.Contains("!settings.ModEnabled", ExtractMethod(equipmentEngine, "AutoEquipHeadless"));
-            Assert.Contains("!settings.ModEnabled", ExtractMethod(tradeProvider, "AnalyzeMarket"));
+            Assert.Contains("!settings.ModEnabled", ExtractMethod(tradeProvider, "private static TradePlan? Analyze("));
             Assert.Contains("settings.AutoSwitchEnabled", smithingPatches);
             Assert.Contains("!settings.AutoBuySmithingSupplies", smithingProvider);
         }
