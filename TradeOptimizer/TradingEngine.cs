@@ -8,19 +8,19 @@ using TaleWorlds.Core;
 
 namespace TradeOptimizer
 {
-    public static class InventoryVMExtensions
+    internal static class InventoryVMExtensions
     {
         private static readonly FieldInfo? InventoryLogicField = typeof(SPInventoryVM)
             .GetField("_inventoryLogic", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        public static InventoryLogic? GetInventoryLogic(this SPInventoryVM vm)
+        internal static InventoryLogic? GetInventoryLogic(this SPInventoryVM vm)
         {
             if (vm == null) return null;
             return InventoryLogicField?.GetValue(vm) as InventoryLogic;
         }
     }
 
-    public class TradedItemInfo
+    internal sealed class TradedItemInfo
     {
         public string Name { get; set; } = "";
         public int Count { get; set; }
@@ -28,7 +28,7 @@ namespace TradeOptimizer
         public float MarketPrice { get; set; }
     }
 
-    public class TradeTransactionReport
+    internal sealed class TradeTransactionReport
     {
         public List<TradedItemInfo> SoldItems { get; } = new List<TradedItemInfo>();
         public List<TradedItemInfo> BoughtItems { get; } = new List<TradedItemInfo>();
@@ -36,9 +36,9 @@ namespace TradeOptimizer
         public List<(EquipmentElement EqElement, int Amount)> ArbitrageSlaughters { get; } = new List<(EquipmentElement, int)>();
     }
 
-    public static class TradingEngine
+    internal static class TradingEngine
     {
-        public static void WriteLog(string message)
+        internal static void WriteLog(string message)
         {
             SettlementAutomationCore.Helpers.Logger.WriteLog("TradeOptimizer", message);
         }
@@ -70,16 +70,6 @@ namespace TradeOptimizer
                 applyTransfers ?? !settings.SimulationMode, automatic, staged);
 
             return new TradePlanner().CreatePlan(request);
-        }
-
-        public static TradeTransactionReport RunOptimization(
-            SPInventoryVM vm,
-            bool isSellPhase,
-            bool isBuyPhase,
-            TradeContext tradeContext,
-            HashSet<string>? excludedItems = null)
-        {
-            return PlanOptimization(vm, isSellPhase, isBuyPhase, tradeContext, excludedItems).ToTransactionReport();
         }
 
         internal static string GetTradeIdentityKey(EquipmentElement equipmentElement)

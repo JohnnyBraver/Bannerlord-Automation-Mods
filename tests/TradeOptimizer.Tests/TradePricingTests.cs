@@ -39,14 +39,15 @@ namespace TradeOptimizer.Tests
         }
 
         [Theory]
-        [InlineData(20, 10, 50, true)]
-        [InlineData(20, 11, 50, false)]
-        [InlineData(20, 20, 100, false)]
-        [InlineData(0, 0, 50, false)]
-        [InlineData(20, 0, 0, false)]
-        public void ExchangeOnlySpendsAllowedSalePremium(float premium, float loss, int percent, bool allowed)
+        [InlineData(true, 1, 1, 1, true)]
+        [InlineData(true, 1, 0, 1, false)]
+        [InlineData(true, 0, 1, 1, false)]
+        [InlineData(false, 1, 1, 1, false)]
+        [InlineData(true, 1, 1, 1000, false)]
+        public void MerchantRetryRequiresOrdinaryPurchasesAndBlockedSales(
+            bool staged, int blocked, int purchases, int iterations, bool expected)
         {
-            Assert.Equal(allowed, TradePlanner.CanFundSale(premium, loss, percent));
+            Assert.Equal(expected, TradePlanner.ShouldRetrySales(staged, blocked, purchases, iterations));
         }
 
         [Fact]
@@ -70,7 +71,7 @@ namespace TradeOptimizer.Tests
         {
             TradeBlockReason Check(int owned, bool green) =>
                 TradeCandidatePolicy.BuyPrice(16, 17.63f, TradingStance.Aggressive, false, .8f,
-                    8.815f, vanilla ? (green ? 2 : 0) : (int?)null, green ? 23 : 0,
+                    vanilla ? (green ? 2 : 0) : (int?)null, green ? 23 : 0,
                     saturation: TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
             Assert.Equal(TradeBlockReason.None, Check(54, true));
             Assert.Equal(TradeBlockReason.PriceThreshold, Check(54, false));

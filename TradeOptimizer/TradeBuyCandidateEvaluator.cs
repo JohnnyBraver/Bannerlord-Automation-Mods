@@ -22,7 +22,6 @@ namespace TradeOptimizer
         public TradingStance Stance { get; set; }
         public float CargoFullness { get; set; }
         public float CargoLimitThreshold { get; set; }
-        public float GoodBuyLimit { get; set; }
         public BuyCapMode PurchaseLimitScope { get; set; }
         public int CurrentlyOwned { get; set; }
         public int VisitSpentSoFar { get; set; }
@@ -36,7 +35,6 @@ namespace TradeOptimizer
         public int MaxStackSizeToBuy { get; set; }
         public int MaxStackValueToBuy { get; set; }
         public bool SoldInSameStop { get; set; }
-        public bool FundingSale { get; set; }
     }
 
     internal sealed class TradeBuyCandidateDecision
@@ -85,7 +83,6 @@ namespace TradeOptimizer
 
             bool cargoBlocked = !input.IsAnimalOrMount && input.EnforceCargoLimit && input.FreeCargo < input.ItemWeight;
             bool canMarginSwap = cargoBlocked
-                && input.Stance != TradingStance.Selective
                 && input.MarginSwappingEnabled
                 && input.SwapCandidateAvailable
                 && input.SwapFreedCargo >= input.ItemWeight - Math.Max(0f, input.FreeCargo)
@@ -130,15 +127,9 @@ namespace TradeOptimizer
                 return TradeBuyCandidateDecision.Block(TradeBlockReason.AveragePriceUndetermined);
             }
 
-            // A linked sale supplies a separate margin check. Keep all inventory,
-            // budget, category, same-stop and cargo restrictions in force.
-            if (input.FundingSale)
-                return cargoBlocked ? TradeBuyCandidateDecision.Block(TradeBlockReason.Overburdened)
-                    : TradeBuyCandidateDecision.Accept();
-
             var reason = TradeCandidatePolicy.BuyPrice(input.CurrentPrice, input.AveragePrice, input.Stance,
                 input.CargoFullness >= input.CargoLimitThreshold, input.BuyPriceThresholdFactor,
-                input.GoodBuyLimit, input.BuyBand, input.DisplayedDiscount, saturation: input.SaturationCost);
+                input.BuyBand, input.DisplayedDiscount, saturation: input.SaturationCost);
             if (reason == TradeBlockReason.InventorySaturation)
                 return TradeBuyCandidateDecision.Block(reason,
                     $"owned={input.CurrentlyOwned}, margin={input.AveragePrice - input.CurrentPrice:F2}d, required above={input.SaturationCost:F2}d");
@@ -146,7 +137,7 @@ namespace TradeOptimizer
                 return TradeBuyCandidateDecision.Block(reason,
                     $"price={input.CurrentPrice}, reference={input.AveragePrice:F2}, fullness={input.CargoFullness:P0}, " +
                     (input.BuyBand.HasValue ? $"signal={input.BuyBand}, stance={input.Stance}" :
-                    $"discount={input.DisplayedDiscount}%, threshold={input.BuyPriceThresholdFactor:P0}, good limit={input.GoodBuyLimit:F1}"));
+                    $"discount={input.DisplayedDiscount}%, threshold={input.BuyPriceThresholdFactor:P0}"));
 
             if (cargoBlocked)
             {

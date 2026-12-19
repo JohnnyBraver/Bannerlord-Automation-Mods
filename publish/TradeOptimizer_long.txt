@@ -1,27 +1,51 @@
-[size=4][b]Description[/b][/size]
-[size=3][color=#D4D4D8]Trade Optimizer is an automated trade engine. It automatically buys and sells commodities when you enter settlements, executing profitable transactions based on average prices, category policies, budget protection, and cargo limits. Party restocking needs are handled by Party Manager, while all market transactions run through Settlement Automation Core.[/color][/size]
+[size=4][b]Trade Optimizer[/b][/size]
+[size=3][color=#D4D4D8]Trade Optimizer buys and sells goods as you travel. It checks the prices you can see, the cargo you already carry and how far the town's offer would fall if you sold a whole stack. You can let it trade on settlement entry or review each draft yourself.[/color][/size]
 
-[size=4][b]Installation instructions[/b][/size]
-[size=3][color=#D4D4D8]1. Extract the downloaded archive into your Mount & Blade II Bannerlord game directory (inside the Modules folder).
-2. Ensure the "TradeOptimizer" folder is present under Modules.
-3. Enable "Trade Optimizer" in the game launcher.[/color][/size]
+[size=4][b]Getting started[/b][/size]
+[size=3][color=#D4D4D8]1. Install the requirements below. Extract the TradeOptimizer folder into your game's Modules folder and enable Settlement Automation Core before Trade Optimizer in the launcher.
+2. Open Trade Optimizer in MCM before entering a settlement. Version 1.0 leaves earlier settings files untouched and starts with fresh defaults. Reapply any category restrictions or purchase limits you rely on.
+3. Check [b]Initial Economy Settling Days[/b]. By default, both automatic and manual trading wait until campaign day 50. Set this to zero to trade immediately.[/color][/size]
 
-[size=4][b]Main features[/b][/size]
-[size=3][color=#D4D4D8]- Automation Toggle: Disable settlement-entry trading and automatic reports without removing the manual inventory button.
-- Auto-Trade on Entry: Seamless trade execution whenever entering town/village gates.
-- Caravan Trade: Choose trade in dialogue, then press Auto. Review the exchange before confirming.
-- Dynamic Profit Calculations: Sells and buys based on average local or global price margins.
-- Trading Stance combines profit colors with town prices. Selective favors expensive markets, Balanced usually waits for strong profits, and Aggressive takes smaller gains. Cargo pressure can justify selling sooner.
-- Budget & Cargo Protection: Restricts spending based on wages protection, safety gold, shared carry-capacity reserve, and party cargo limits.
-- Category Policies: Configure whether food, livestock, mounts, and crafting materials may be bought, sold, both, or ignored as trade goods.
-- Mixed Free Trade: Can sell overvalued goods and buy undervalued goods in the same market pass.
-- Clear Market Reports: Optional concise trade-good reports or full transaction details, with configurable limits and sorting.[/color][/size]
+[size=4][b]Automatic or manual trading[/b][/size]
+[size=3][color=#D4D4D8][b]Auto-trade on Settlement Entry[/b] is on by default. It can confirm trades when you enter a town or village. In towns it can complete several transactions to keep purchased goods separate from loot.
+
+For manual trading only, turn that setting off. Open the trade screen and press [b]Auto[/b] to prepare one editable draft. Review it, make changes, then confirm or cancel. If Preserve XP stops at the purchased portion of a stack, confirm and reopen trade to evaluate the rest. Caravans always require a manual click.
+
+[b]Simulation Mode[/b] previews Trade Optimizer decisions without placing orders. A manual preview uses current quotes, so the total can change when you draft a large trade. Other Core providers still operate.[/color][/size]
+
+[size=4][b]Choosing a trading stance[/b][/size]
+[size=3][color=#D4D4D8]With the default Vanilla Indicators policy, choose a stance that fits your route.
+
+- [b]Balanced[/b] accepts green buys and waits for stronger signals as cargo fills.
+- [b]Selective[/b] waits for strong green buys, including when swapping cargo. It suits long trips between markets.
+- [b]Aggressive[/b] accepts smaller gains and keeps buying on weaker green signals near capacity. It suits shorter local routes.
+
+Choose [b]Custom Thresholds[/b] to set your own buy and sell multipliers. The buy threshold stays fixed as cargo fills.[/color][/size]
+
+[size=4][b]Prices and Trade perks[/b][/size]
+[size=3][color=#D4D4D8]Vanilla Progression starts with town price tooltips. Before Tier 2, resale rumors help rank purchases that already qualify. Rumor Weight controls their influence. A rumored price is no guarantee of what a town will pay for a whole stack.
+
+Tier 1 unlocks purchase history and profit colors. Tier 2 adds merchant price comparisons. Villages and caravans need a pricing perk, and a caravan without a live comparison can still buy profitable tracked goods. All Trade Information bypasses perk requirements.[/color][/size]
+
+[size=4][b]Managing cargo and spending[/b][/size]
+[size=3][color=#D4D4D8]Inventory Saturation Resistance raises the margin required to add to a stack as it takes up more cargo space. Market Saturation Resistance estimates how far a town's bid would fall if you sold all unreserved units. Set either to zero to disable that check.
+
+All three stances can sell lower-margin goods to make room for a qualifying purchase. Swap Opportunity Cost limits how much future profit you give up. Set it to zero to disable cargo swaps.
+
+If a merchant runs short of gold, automatic trading can retry the sale after buying goods that already qualify. This works even with swaps disabled.
+
+Core protects reserved gold and cargo space. Category policies control food, livestock, mounts and crafting materials. Purchase Limits can cap units or value per item, either per visit or across your inventory. Party Manager handles restocking.[/color][/size]
+
+[size=4][b]Loot and Trade XP[/b][/size]
+[size=3][color=#D4D4D8]A stack can contain both purchased goods and goods with no purchase record. [b]Preserve XP[/b] protects the average sale price of purchased units when selling the rest would lower it.
+
+[b]Convert to Trade XP[/b] lets automatic town trading sell and repurchase eligible untracked goods. You pay the difference between the merchant's buying and selling prices. You earn Trade XP only on a later profitable sale. Choose [b]Profit[/b] for ordinary sales or [b]Liquidate[/b] to clear untracked stacks. Without Tier 1 access, all three modes use Profit.[/color][/size]
 
 [size=4][b]Save compatibility[/b][/size]
 [size=3][color=#D4D4D8]Safe to add to new or existing campaigns. This mod does not write custom save data. It only performs normal game trade actions when automation runs, so bought and sold goods, gold changes, and cargo changes will naturally remain in your save.[/color][/size]
 
 [size=4][b]Requirements[/b][/size]
-[size=3][color=#D4D4D8]- Settlement Automation Core
+[size=3][color=#D4D4D8]- Settlement Automation Core v0.7.1 or newer
 - Harmony
 - UIExtenderEx
 - MCM[/color][/size]

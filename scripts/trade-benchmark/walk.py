@@ -78,15 +78,18 @@ def split_mark(group, k, units):
     return values[units]
 
 
-def extra(model, market, k, surplus, ref):
+def extra(model, market, k, surplus, ref, delta, resistance=100):
     if model == "cargo":
         return 0
     if model == "value":
         return ref * min(1, BASE[k]*surplus/50000)
-    bid = market.quote(k, 0, True)
-    end = market.quote(k, surplus, True)
-    if model == "dump":
-        return ref * (1-end/bid)
+    bid = market.quote(k, delta, True)
+    end = market.quote(k, delta + surplus, True)
+    if model in ("absolute", "hybrid", "cheap"):
+        basis = bid if model == "absolute" else math.sqrt(ref*bid) if model == "hybrid" else min(ref, bid)
+        return basis * max(0, 1-end/bid) * (resistance/100)
+    if model in ("dump", "discount"):
+        return ref * max(0, 1-end/bid) * (resistance/100)
     if surplus < 2:
         return 0
     target = 1.1*ref
@@ -94,7 +97,7 @@ def extra(model, market, k, surplus, ref):
     return target * (1-(1+slope*(surplus//2))**(-.6))
 
 
-def simulate(model, route, marks, party, initial, totals, count, trace):
+def simulate(model, route, marks, party, initial, totals, count, trace, resistance=100):
     bag = initial.copy()
     opening_left = initial.copy()
     purchases = Counter()
@@ -102,6 +105,7 @@ def simulate(model, route, marks, party, initial, totals, count, trace):
     cash = party["gold"]
     capacity = party["cargoCapacity"]
     slots = sum(bag.values()) + math.floor((capacity-party["cargoWeight"])/10)
+    grape_peak = bag.get("grape", 0)
     sold = bought = full = 0
     world = totals.copy()
     for market in route:
@@ -123,7 +127,9 @@ def simulate(model, route, marks, party, initial, totals, count, trace):
             ask = market.quote(k, change[k], False)
             ref = market.quote(k, change[k], True) / max(.01, 1-round(100*(1-r))/100)
             cost = 10*min(1, bag[k]*10/capacity)
-            cost += extra(model, market, k, max(0, bag[k]-reserve(k)), refs[k])
+            cost += extra(model, market, k, max(0, bag[k]-reserve(k)),
+                          refs[k] if model == "value" else ref, change[k],
+                          75 if model == "discount" and round(100*(1-r)) >= 30 else resistance)
             gain = ref - ask - cost
             if gain > 0:
                 heapq.heappush(queue, (-gain, k, ask))
@@ -159,6 +165,7 @@ def simulate(model, route, marks, party, initial, totals, count, trace):
             space -= 1
             bought += 1
             offer(k)
+        grape_peak = max(grape_peak, bag.get("grape", 0))
         full += space <= 0
         assert cash + gold == before + market.gold and min(cash, gold, *bag.values()) >= 0
         for k, delta in change.items():
@@ -177,7 +184,10 @@ def simulate(model, route, marks, party, initial, totals, count, trace):
     for k in BASE:
         assert 0 <= resold[k] <= purchases[k]
         assert bag[k] == opening_left[k] + purchases[k] - resold[k]
-    return dict(buys=bought, sales=sold, cash=net, full=full, marked=round(net+mark, 2),
+    return dict(ending=sum(bag.values()), grape_start=initial.get("grape", 0),
+                grape_end=bag.get("grape", 0), grape_peak=grape_peak,
+                grape_buys=purchases["grape"], grape_resold=resold["grape"],
+                buys=bought, sales=sold, cash=net, full=full, marked=round(net+mark, 2),
                 three=round(net+split,2),
                 base_mark=net+sum(BASE[k]*(bag[k]-initial[k]) for k in BASE)), purchases, resold
 
@@ -246,7 +256,16 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", type=Path, default=Path(".tmp/walk"))
     parser.add_argument("--common", action="store_true", help="16 goods covered across the initial three saves")
+    parser.add_argument("--sweep", action="store_true", help="Full Dump resistance 0 to 150 percent in 25-point steps")
+    parser.add_argument("--discount-test", action="store_true", help="Test 75 percent resistance at displayed discounts of 30 percent or more, otherwise 100")
+    parser.add_argument("--normalization", action="store_true", help="Sweep relative, absolute, geometric and discount-only dump costs")
+    parser.add_argument("--style", choices=("regional","balanced","international","random"))
     args = parser.parse_args()
+    variants = {f"dump-{n}": ("dump", n) for n in range(0,151,25)} if args.sweep else {m:(m,100) for m in MODELS}
+    if args.normalization:
+        variants = {f"{m}-{n}": (m,n) for n in range(0,151,25) for m in ("dump","absolute","hybrid","cheap")}
+    if args.discount_test:
+        variants = {"discount": ("discount", 100)}
     data = json.loads(args.snapshot.read_text(encoding="utf-8-sig"))
     raw = sorted((s for s in data["settlements"] if s["type"] == "town"), key=lambda t:t["id"])
     eligible = set(VALUES)
@@ -268,12 +287,12 @@ def main():
     totals = {k:sum(t.neutral(k,0) for t in towns) for k in BASE}
     results, trace, turnover = [], [], []
     print("Trade", data["party"]["tradeSkill"], "goods", len(BASE), "excluded", sorted(set(VALUES)-eligible))
-    for style in ("regional","balanced","international","random"):
+    for style in ([args.style] if args.style else ("regional","balanced","international","random")):
         for run in range(args.runs):
             route, marks, length = journey(towns, xy, style, args.stops, args.seed+run)
-            for model in MODELS:
+            for model, (kind, resistance) in variants.items():
                 steps = [] if run == 0 else None
-                result, buys, sold = simulate(model, route, marks, data["party"], initial, totals, len(towns), steps)
+                result, buys, sold = simulate(kind, route, marks, data["party"], initial, totals, len(towns), steps, resistance)
                 if steps is not None:
                     trace.append(dict(style=style, model=model, steps=steps))
                 key = dict(style=style, run=run, model=model)
@@ -287,7 +306,7 @@ def main():
     if turnover:
         write_csv(args.out/"turnover.csv", turnover)
     for style in dict.fromkeys(r["style"] for r in results):
-        print(style, [round(statistics.mean(r["three"] for r in results if r["style"]==style and r["model"]==model)) for model in MODELS])
+        print(style, [round(statistics.mean(r["three"] for r in results if r["style"]==style and r["model"]==model)) for model in variants])
 
 
 if __name__ == "__main__":

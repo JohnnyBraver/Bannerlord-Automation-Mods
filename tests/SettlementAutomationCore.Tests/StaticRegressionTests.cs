@@ -8,6 +8,18 @@ namespace SettlementAutomationCore.Tests
 {
     public class StaticRegressionTests
     {
+        [Fact]
+        public void TradePerksAreResolvedFromTheActiveCampaignOnEveryCheck()
+        {
+            var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "SettlementAutomationCore", "Transactions", "MarketPriceQueries.cs"));
+            var lookup = ExtractMethod(source, "private static bool HasTradePerk(");
+            Assert.Contains("Hero.MainHero", lookup);
+            foreach (string perk in new[] { "Appraiser", "WholeSeller", "CaravanMaster", "MarketDealer" })
+                Assert.Contains("DefaultPerks.Trade." + perk, lookup);
+            Assert.DoesNotContain("static PerkObject", source);
+            Assert.DoesNotContain("_perksInitialized", source);
+        }
+
         [Theory]
         [InlineData("IEquipmentUpgradeProvider")]
         [InlineData("TargetMarketItem")]
@@ -61,7 +73,11 @@ namespace SettlementAutomationCore.Tests
 
             Assert.DoesNotContain("ModEnabled", ExtractMethod(equipmentEngine, "OptimizeEquipment"));
             Assert.DoesNotContain("ModEnabled", ExtractMethod(tradePatches, "ManualTrigger"));
-            Assert.DoesNotContain("ModEnabled", ExtractMethod(tradingEngine, "RunOptimization"));
+            string manual = ExtractMethod(tradePatches, "ManualTrigger");
+            Assert.Contains("TradingEngine.PlanOptimization(", manual);
+            Assert.DoesNotContain("DoneLogic(", manual);
+            Assert.DoesNotContain("PlanSequence(", manual);
+            Assert.DoesNotContain("ModEnabled", ExtractMethod(tradingEngine, "PlanOptimization"));
             Assert.Contains("RequestOptimization(OptimizationTrigger.Manual)", craftingPatches);
         }
 

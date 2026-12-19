@@ -17,7 +17,7 @@ check no longer vetoes the sale. The new penalty alone never authorizes a sale.
 
 ## Rules tested
 
-Let R be the opening resale reference, q the available units after reservations,
+Let R be the resale reference (current for dump and depth, opening for value), q the available units after reservations,
 B the merchant bid and E the next bid after selling q. Compare bids on the same
 side of the spread. A stock update of q units on a simulated town market is
 sufficient to obtain E. The endpoint drop is not the average loss on the sale.
@@ -83,7 +83,27 @@ proposed selling 75 Beer with only 47, 36 and 37 available after the observed
 one-unit reduction and eight reserved. Repeated visits can count the same
 sale opportunity again. These discrepancies motivated independent portfolios.
 
+## Saneopa regression and replay correction
+
+At 21:31:47 on 19 December, Aggressive started with 38 Grain, eight reserved.
+Core confirmed purchases of 93, 93 and 85 at 7d over three entries. The
+fourth visit held at 309. The former preview sold projected holdings into
+opening stock, counting purchases twice. The corrected preview uses the
+current draft for both bids. Buying 93 removes 93 from town before the
+123 surplus units return, leaving the same net addition of 30 as at entry.
+The regression uses a synthetic 6d to 5d bid step inferred from the logged
+penalty. On the live replay at 21:48:35, Core confirmed a single purchase
+of 178 Grain at 7d each (1,246d), taking holdings from 131 to 309. At
+21:48:44 the planner held at 309 with 282 tracked and 27 untracked. Both
+passes rejected the next unit at the same −0.0026d adjusted margin.
+The original 38-unit save was unavailable for a live replay.
+
 ## Independent portfolios
+
+The results below and the paired tables were rerun after correcting both
+dump and depth to use projected stock and the current reference. The
+historic live shadow observations above used opening stock. All 24 cargo
+and value row means matched the earlier results.
 
 See the [replay method](../scripts/trade-benchmark/README.md) and
 [complete paired results](../scripts/trade-benchmark/results.md). Use the
@@ -98,17 +118,17 @@ three unseen markets, in denars. Starting stock is valued in the same markets.
 
 | Trade skill | Initial free weight | Cargo | Value | Dump | Depth |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 18 | −121 | 5,822 | 6,158 | 6,512 | 6,549 |
-| 56 | −1,456 | 6,627 | 7,038 | 7,210 | 7,240 |
-| 273 | 33,022 | 17,109 | 20,932 | 22,599 | 21,707 |
+| 18 | −121 | 5,822 | 6,158 | 6,525 | 6,540 |
+| 56 | −1,456 | 6,627 | 7,038 | 7,228 | 7,239 |
+| 273 | 33,022 | 17,109 | 20,932 | 22,865 | 22,056 |
 
 The trading-only character bought 3,162 units and resold 402 on average
-under cargo. Dump bought 1,841 and resold 387. Depth bought 1,510 and
-resold 382. Count opening surplus first. Dump beat depth on 279 of 300
+under cargo. Dump bought 1,962 and resold 381. Depth bought 1,632 and
+resold 377. Count opening surplus first. Dump beat depth on 277 of 300
 geographic routes for this save. The common 16-good basket preserved the
 ranking by save. **Changing the endpoint matters.** With only one unseen
 liquidation market, depth led on all three saves. The Trade 273 results
-were 20,197d for depth and 18,307d for dump.
+were 20,157d for depth and 18,633d for dump.
 
 The offline trader approximates the game's marginal prices, uses common
 tooltip thresholds and omits swaps, perk-specific decisions and conversion.

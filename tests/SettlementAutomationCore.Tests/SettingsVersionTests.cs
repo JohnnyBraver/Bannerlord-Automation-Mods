@@ -11,7 +11,7 @@ namespace SettlementAutomationCore.Tests
         public void SettingsIds_UseVersionedProfilesToAvoidLoadingSupersededOptions()
         {
             Assert.Equal("SettlementAutomationCore_v0_5", new SettlementAutomationCore.Settings().Id);
-            Assert.Equal("TradeOptimizer_v0_5", new TradeOptimizer.Settings().Id);
+            Assert.Equal("TradeOptimizer_v1_0", new TradeOptimizer.Settings().Id);
             Assert.Equal("PartyManager_v0_6", new PartyManager.Settings().Id);
             Assert.Equal("EquipmentManager_v0_5_1", new EquipmentManager.Settings().Id);
             Assert.Equal("FiefManager_v0_4", new FiefManager.Settings().Id);

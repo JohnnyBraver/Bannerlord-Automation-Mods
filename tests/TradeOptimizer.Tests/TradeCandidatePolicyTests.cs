@@ -23,12 +23,46 @@ namespace TradeOptimizer.Tests
             Assert.Equal((float)expected, MarketSaturation.Penalty(32, bid, end, percent));
         }
 
+        [Theory]
+        [InlineData(38)]
+        [InlineData(131)]
+        [InlineData(224)]
+        [InlineData(309)]
+        public void SaneopaGrainStopsAtSameQuantityOnFirstPassAndReentry(int initial)
+        {
+            // Relative to first arrival. The old frozen preview hit 5d at
+            // 131 owned (123 sellable). Buying removes one unit from town.
+            const float reference = 8.1081f;
+            int owned = initial;
+            while (owned < 400)
+            {
+                int delta = 38 - owned;
+                float market = MarketSaturation.DraftCost(owned, 8, reference, 100,
+                    extra => delta + extra >= 123 ? 5 : 6);
+                float cargo = TradeCandidatePolicy.SaturationCost(10, owned, 10, 27820);
+                if (TradeCandidatePolicy.BuyPrice(7, reference, TradingStance.Aggressive,
+                    false, .8f, 2, null, cargo + market) != TradeBlockReason.None) break;
+                owned++;
+            }
+            Assert.Equal(309, owned);
+        }
+
         [Fact]
         public void DumpFollowsDraftHoldingsAboveFixedReserve()
         {
             Assert.Equal(348, MarketSaturation.Surplus(356, 8));
             Assert.Equal(0, MarketSaturation.Surplus(7, 8));
             Assert.Equal(1, MarketSaturation.Surplus(9, 8));
+        }
+
+        [Fact]
+        public void StaticConflictsRespectVanillaProfitAndCustomCargoPressure()
+        {
+            Assert.True(TradeCandidatePolicy.PreferStaticSale(TradingStance.Balanced, true, false, true, 10, 15));
+            Assert.False(TradeCandidatePolicy.PreferStaticSale(TradingStance.Balanced, false, false, true, 10, 21));
+            Assert.True(TradeCandidatePolicy.PreferStaticSale(TradingStance.Balanced, false, true, true, 10, 15));
+            Assert.False(TradeCandidatePolicy.PreferStaticSale(TradingStance.Selective, true, true, true, 10, 15));
+            Assert.False(TradeCandidatePolicy.PreferStaticSale(TradingStance.Aggressive, false, true, true, 10, 9));
         }
 
         private static TradePlanner.SwapCandidate Offer(string id, int quote, float expected, int count = 1, int available = 1)
@@ -164,9 +198,9 @@ namespace TradeOptimizer.Tests
             int? discount = TradeCandidatePolicy.DisplayedPercent(81, 919, 10, false);
             int band = VanillaSignals.MarketBand(0, discount, 0);
             Assert.Equal(TradeBlockReason.PriceThreshold, TradeCandidatePolicy.BuyPrice(85, 100,
-                TradingStance.Aggressive, false, 1, 100, band, null));
+                TradingStance.Aggressive, false, 1, band, null));
             Assert.Equal(TradeBlockReason.None, TradeCandidatePolicy.BuyPrice(85, 100,
-                TradingStance.Aggressive, false, 1, 100, 1, null));
+                TradingStance.Aggressive, false, 1, 1, null));
         }
 
         [Fact]
@@ -174,7 +208,7 @@ namespace TradeOptimizer.Tests
         {
             TradeBlockReason Rebuy(int owned, int quote) =>
                 TradeCandidatePolicy.BuyPrice(quote, 16.8918f, TradingStance.Aggressive,
-                    false, .8f, 0, 2, null, TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
+                    false, .8f, 2, null, TradeCandidatePolicy.SaturationCost(10, owned, 10, 28404));
             Assert.Equal(TradeBlockReason.InventorySaturation, Rebuy(541, 15));
             Assert.Equal(TradeBlockReason.None, Rebuy(540, 14));
         }

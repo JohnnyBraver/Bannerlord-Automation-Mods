@@ -8,6 +8,24 @@ namespace TradeOptimizer.Tests
     public class TradeOptimizerReportTests
     {
         [Fact]
+        public void FirstStableReleaseStartsWithFreshVanillaSettings()
+        {
+            var settings = new Settings();
+            Assert.Equal("TradeOptimizer_v1_0", settings.Id);
+            Assert.True(settings.ModEnabled);
+            Assert.False(settings.SimulationMode);
+            Assert.Equal(TradingStance.Balanced, settings.Stance);
+            Assert.True(settings.VanillaIndicators);
+            Assert.False(settings.AllTradeInformation);
+            Assert.Equal(0.80f, settings.BuyPriceThresholdFactor);
+            Assert.Equal(1.30f, settings.SellPriceThresholdFactor);
+            Assert.Equal(100, settings.MarketSaturationPercent);
+            Assert.Equal(10, settings.InventorySaturationResistance);
+            Assert.True(settings.PreserveXp);
+            Assert.Equal(LootHandlingMode.ConvertToTradeXp, settings.LootHandling);
+        }
+
+        [Fact]
         public void Settings_DefaultsToConcisePaidPriceReport()
         {
             var settings = new Settings();
