@@ -57,7 +57,7 @@ Vanilla displays a remote buy below 90% of the local sell quote or a remote sale
 
 In Native v1.5.7, CaravansCampaignBehavior registers the caravan_buy_products dialogue choice. Its conversation_caravan_player_trade_end_on_condition opens the trade screen. OpenTradeWithCaravanOrAlleyParty calls GetCurrentMarketDataForPlayer, which uses the player's current settlement or nearest navigable town on the road. LastVisitedSettlement participates in caravan trade rumors. The player-facing quote uses the current market and the caravan merchant penalty. DefaultTradeItemPriceFactorModel.GetTradePenalty adds 1.0 when selling and 0.1 when buying from a caravan, plus another 2.0 when buying pack animals, before personal modifiers. The Silver Tongue perk can reduce the final purchase quote. Caravan stock changes leave the town's stock unchanged.
 
-Draft on Caravan Trade Screen is opt-in. The constructor hook queues the caravan VM for the next application tick. The active inventory and trade mode must still match. An existing draft suppresses automation. The manual Auto button uses the clicked screen directly and skips items already being transferred. Both paths leave confirmation to the player. Compare [Caravan Auto], [Manual Trade] and [Caravan] log entries. A draft or preview is not proof of a confirmed exchange.
+Caravan trading is manual. Press Auto on the open trade screen to draft an exchange. The planner skips items already being transferred. Review the draft before confirming. See [Manual Trade] and [Caravan] in the log.
 
 In Vanilla Progression mode, Trade Optimizer skips optional village and caravan trades before pricing perks. Core requests for supplies remain independent. With only Tier 1, the planner can sell units carrying a positive purchase record when the player profit indication is green and the ordinary sell rules pass. The sale stops at the tracked count regardless of loot mode.
 
@@ -76,6 +76,10 @@ SPInventoryVM updates the affected rows after transfers, calls SPItemVM.UpdateTr
 TradeSkillCampaignBehavior.RecordPurchases adds bought units and their paid total to the existing weighted purchase record. Untracked additions contribute neither units nor zero-cost purchases. Buying 10 more at 8 in the example gives 20 tracked at 6.5 and 40 untracked. RecordSales on a non-trading exchange caps tracked quantity at remaining stock or removes a depleted record. Check which events a consumption or slaughter path actually emits before inferring item provenance. Untracked can include loot, production and gifts.
 
 For a completed trade sale of Q units for T denars, let K be min(Q, tracked count) and C the recorded average. RecordSales credits max(0, round(K × T / Q) − floor(K × C)) profit and consumes K tracked units. DefaultSkillLevelingManager.OnTradeProfitMade grants 0.5 base Trade XP per credited denar before learning effects. Higher transaction count alone earns nothing. A large mixed sale can dilute the profit credited to purchased units as prices fall.
+
+**0.8.0 review decision — accepted bookkeeping advantage.** With Vanilla Progression, keep exact purchase history behind Tier 1. A player can count loot as it arrives. A favorable quote may also help identify the boundary through the trade screen, especially across confirmed sales. Whether drafting alone reveals the exact boundary remains open pending the live check above. Untracked quantity alone cannot establish that goods were stolen.
+
+The planner reads history for items in the player's inventory. It does not look up absent stacks to choose a purchase. Consumption can leave a ledger count greater than the quantity still held. The extra units cannot be sold, but the full recorded count can affect the projected average used to veto an immediate reversal after buying more.
 
 ### One operation per automatic visit
 
@@ -172,7 +176,7 @@ For purchased units with Tier 1, **Pressure** means sell only at or above Cargo 
 | Balanced, green | Hold | Hold | Pressure | Sell | Sell |
 | Aggressive, green | Hold | Pressure | Sell | Sell | Sell |
 
-A red **market** tooltip favors selling any green profit. A red or neutral **owned** band never authorizes an ordinary tracked sale. At Amitatys the game rounds Flax cost 8.63 to 9, making 11 green. Raw Silk at 28 on rounded cost 22 is strong green. Without purchase evidence ordinary town sales require the red premium. Explicit liquidation, surplus food, merchant funding and swaps retain their own rules. Vanilla cargo swaps require a positive profit band for tracked units. Static village and caravan quotes still follow their separate merchant rules.
+A red **market** tooltip favors selling any green profit. A red or neutral **owned** band never authorizes an ordinary tracked sale. At Amitatys the game rounds Flax cost 8.63 to 9, making 11 green. Raw Silk at 28 on rounded cost 22 is strong green. Without purchase evidence ordinary town sales require the red premium. Explicit liquidation, merchant funding and swaps retain their own rules. Vanilla cargo swaps require a positive profit band for tracked units. Static village and caravan quotes still follow their separate merchant rules.
 
 **Authorization and stabilization.** A visible signal authorizes an ordinary trade. The precise one-unit reverse preview may stop it, never start it or move it up the ranking. Only block for a reverse price signal the same stance would accept at projected stock and cargo pressure. A hidden 19% discount with no visible buy band cannot block a sale. For XP conversion check the new receipt against the restored market before submitting either leg. Inspect [Sale signals] for initial eligibility, [Hold] for a veto and Core confirmations for execution. Test reentry with the same settings. Changing stance can legitimately trigger new actions.
 
@@ -182,9 +186,15 @@ Purchase Limit Scope applies to both Maximum Units per Item and Maximum Value pe
 
 ### Inventory Saturation Resistance
 
+All three stances add two independent costs. Inventory Saturation Resistance prices cargo space. Market Saturation Resistance prices the difficulty of unloading more stock. Both affect the margin required after an item qualifies under the stance's usual signals.
+
 For each additional unit, require estimated resale margin above `resistance × min(1, owned × unit weight / usable capacity) × unit weight / 10`. The default is 10 denars. Zero disables it. Use current holdings including drafted transfers and reserved cargo. Animals and mounts use separate limits. At 30,000 usable capacity, 300 units weighing 10 each require more than 1d profit on the next unit.
 
-Subtract this amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks saturation after permanent sales and before the temporary sale. Any additional purchases face the normal check. Reports retain actual prices.
+### Market Saturation Resistance
+
+The default of 100% uses the full dump from the [benchmark](trade-saturation-experiment.md). At towns, preview selling every unreserved unit of that item against the opening market. Update the quantity as the draft changes. A drop from 30d to 15d adds 16d to the required margin at a 32d reference, 8d at 50% or 32d at 200%. Zero restores cargo-only behavior. Villages and caravans keep cargo resistance alone. The reverse purchase check uses the projected post-sale market to represent a fresh visit.
+
+Subtract the combined amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks only cargo saturation after permanent sales and before the temporary sale because it restores the same quantity. Any additional purchases face both checks. Reports retain actual prices.
 
 ### Cargo swap valuation
 
@@ -206,7 +216,7 @@ The [Swap Evaluation] log records every planned pair and the first block per ite
 
 ### Custom Thresholds
 
-| Stance | Sale that also qualifies as a buy | Normal purchases near capacity | Swaps and optional surplus food |
+| Stance | Sale that also qualifies as a buy | Normal purchases near capacity | Swaps |
 |---|---|---|---|
 | Balanced (default) | Hold unless Good Sell or cargo threshold reached | Good Buy also required | Yes |
 | Selective | Hold | Ordinary buy limit | No |
@@ -214,4 +224,4 @@ The [Swap Evaluation] log records every planned pair and the first block per ite
 
 In Custom Thresholds, Aggressive changes how competing actions are resolved. It preserves the configured ordinary sell threshold. For example, at 100 cost a 110 sale fails 1.30. Lowering the sell slider to 1.10 allows that margin. The sliders alone cannot express priority limited to profitable tracked units. More turnover can realize XP sooner or sacrifice a better later margin. Measure credited profit per campaign day alongside cash, spread costs and cargo use.
 
-Liquidate and surplus rules remain explicit exceptions. Zero swap opportunity cost disables swaps. The planner retains budget, cargo, category, same-stop exclusion and buy caps. See [candidate tests](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs) and [test instructions](testing.md).
+Liquidate remains an explicit exception. Food follows the selected category policy and ordinary sale rules. Zero swap opportunity cost disables swaps. The planner retains budget, cargo, category, same-stop exclusion and buy caps. See [candidate tests](../tests/TradeOptimizer.Tests/TradeBuyCandidateEvaluatorTests.cs) and [test instructions](testing.md).

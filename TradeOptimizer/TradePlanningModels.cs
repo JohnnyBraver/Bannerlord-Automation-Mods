@@ -260,6 +260,7 @@ namespace TradeOptimizer
         private readonly Dictionary<string, int> _buyGoldByKey = new Dictionary<string, int>(StringComparer.Ordinal);
         internal readonly Dictionary<string, CargoPosition> Cargo = new(StringComparer.Ordinal);
         public int BuyIterations { get; set; }
+        internal MarketSaturation? MarketPressure { get; set; }
         public int Purchases { get; private set; }
         public int Sales { get; private set; }
         public void Sell(string key, int price)

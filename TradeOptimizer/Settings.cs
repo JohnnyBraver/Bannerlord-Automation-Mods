@@ -106,7 +106,6 @@ namespace TradeOptimizer
     internal static class TradeSettingSteps
     {
         internal static int ValueLimit(int value) => Snap(value, 500, 50000);
-        internal static int FoodStock(int value) => Snap(value, 10, 200);
 
         private static int Snap(int value, int step, int maximum) =>
             ((System.Math.Max(0, System.Math.Min(value, maximum)) + step / 2) / step) * step;
@@ -161,7 +160,7 @@ namespace TradeOptimizer
         };
 
         [SettingPropertyBool("Enable Trade Optimizer", RequireRestart = false,
-            HintText = "Controls settlement automation and automatic caravan drafts. The manual Auto button still works when disabled.", Order = 0)]
+            HintText = "Controls settlement automation. The manual Auto button still works when disabled.", Order = 0)]
         [SettingPropertyGroup("General", GroupOrder = 0)]
         public bool ModEnabled { get; set; } = true;
 
@@ -169,11 +168,6 @@ namespace TradeOptimizer
             HintText = "Automatically evaluate and execute trades when entering a town or village.", Order = 1)]
         [SettingPropertyGroup("General", GroupOrder = 0)]
         public bool AutoTradeOnEnterSettlement { get; set; } = true;
-
-        [SettingPropertyBool("Draft on Caravan Trade Screen", RequireRestart = false,
-            HintText = "After you choose to trade in caravan dialogue, draft once for review. You confirm or cancel. Vanilla Progression needs Tier 1 for profitable tracked sales and a live Tier 2 comparison for purchases. Off by default.", Order = 2)]
-        [SettingPropertyGroup("General", GroupOrder = 0)]
-        public bool AutoDraftCaravanTrade { get; set; }
 
         [SettingPropertyDropdown("Trading Stance", RequireRestart = false,
             HintText = "In towns, Selective waits for expensive markets or strong profits under cargo pressure. Balanced normally sells strong green and Aggressive accepts either green. A red market tooltip favors selling any green profit. Selective buys strong green only and never swaps.", Order = 0)]
@@ -281,7 +275,7 @@ namespace TradeOptimizer
 
         private float _cargoLimitThreshold = 0.75f;
         [SettingPropertyFloatingInteger("Cargo Selectivity Threshold", 0.10f, 0.90f, "#0.00", RequireRestart = false,
-            HintText = "At this fullness Balanced requires stronger buys. With Vanilla Indicators, cargo pressure also allows earlier profitable town sales for all stances. Default: 0.75.", Order = 0)]
+            HintText = "At this total cargo fullness, Balanced requires stronger buys. All stances can accept earlier profitable town sales with Vanilla Indicators. Swaps aim to free space down to this level. Default 0.75.", Order = 0)]
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public float CargoLimitThreshold
         {
@@ -299,8 +293,13 @@ namespace TradeOptimizer
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int InventorySaturationResistance { get; set; } = 10;
 
+        [SettingPropertyInteger("Market Saturation Resistance (%)", 0, 200, RequireRestart = false,
+            HintText = "At towns, simulate selling all unreserved units. At 100%, a 25% bid drop adds 25% of the resale reference to the margin required for another unit. 200% doubles that cost. Adds to inventory resistance in all stances. 0 disables this check.", Order = 3)]
+        [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
+        public int MarketSaturationPercent { get; set; } = 100;
+
         [SettingPropertyInteger("Expected Future Sale Premium (%)", 0, 50, RequireRestart = false,
-            HintText = "Cargo swaps only. At 10%, holding a good with a 100d market reference is valued at 110d. Selling it for 105d gives up 5d. 0 uses the market reference. Ordinary sale thresholds are unchanged.", Order = 3)]
+            HintText = "Cargo swaps only. At 10%, holding a good with a 100d market reference is valued at 110d. Selling it for 105d gives up 5d. 0 uses the market reference. Ordinary sale thresholds are unchanged.", Order = 4)]
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int ExpectedFutureSalePremiumPercent { get; set; } = 10;
 
@@ -316,26 +315,6 @@ namespace TradeOptimizer
             HintText = "With Tier 1, separate purchased units from untracked units in mixed sales to protect their average sale price. Automatic trade splits the receipt if cheaper units would lower the tracked average. Manual drafts stop at the split.", Order = 1)]
         [SettingPropertyGroup("Loot and Trade XP", GroupOrder = 5)]
         public bool PreserveXp { get; set; } = true;
-
-        [SettingPropertyBool("Sell Surplus Food", RequireRestart = false,
-            HintText = "Balanced and Aggressive with a first Trade perk can sell excess untracked food at a lower threshold. Preserve XP also allows sales down to purchase cost on mixed stacks. Core reservations still apply.", Order = 0)]
-        [SettingPropertyGroup("Surplus Food", GroupOrder = 6)]
-        public bool SellSurplusFood { get; set; }
-
-        private int _foodStockLimit = 100;
-        [SettingPropertyInteger("Surplus Food Stock Limit", 0, 200, RequireRestart = false,
-            HintText = "Keep 0 to 200 units per food type in steps of 10 when selling surplus. At 0, all unreserved units can qualify. Ordinary sales still follow Core reservations.", Order = 1)]
-        [SettingPropertyGroup("Surplus Food", GroupOrder = 6)]
-        public int FoodStockLimit
-        {
-            get => _foodStockLimit;
-            set => _foodStockLimit = TradeSettingSteps.FoodStock(value);
-        }
-
-        [SettingPropertyFloatingInteger("Surplus Food Sell Threshold", 0.5f, 1.5f, "#0.00", RequireRestart = false,
-            HintText = "Minimum fraction of the market reference for surplus sales. 1.00 means market price.", Order = 2)]
-        [SettingPropertyGroup("Surplus Food", GroupOrder = 6)]
-        public float FoodSurplusThreshold { get; set; } = 1f;
 
         [SettingPropertyDropdown("Purchase Limit Scope", RequireRestart = false,
             HintText = "Per Visit counts purchases including repurchases. Total Inventory includes units already owned at the current buy price. Limits never force a sale.", Order = 0)]

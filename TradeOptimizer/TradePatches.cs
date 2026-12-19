@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Inventory;
 using TaleWorlds.CampaignSystem.Party;
@@ -13,54 +12,14 @@ namespace TradeOptimizer
 {
     public static class TradingPatches
     {
-        private static SPInventoryVM? _pendingCaravan;
-        private static WeakReference<InventoryLogic>? _handledCaravan;
-
-        public static void OnSPInventoryVMConstructed(SPInventoryVM __instance)
-        {
-            // Settlement planning also constructs simulated VMs. Only queue the
-            // caravan belonging to the current live trade screen.
-            var logic = __instance.GetInventoryLogic();
-            if (logic?.OtherParty?.MobileParty?.IsCaravan == true && logic.IsTrading &&
-                !(_handledCaravan != null && _handledCaravan.TryGetTarget(out var handled) && handled == logic))
-                _pendingCaravan = __instance;
-        }
-
-        [HarmonyPatch(typeof(SPInventoryVM), "OnFinalize")]
-        [HarmonyPostfix]
-        public static void OnFinalizePostfix(SPInventoryVM __instance)
-        {
-            if (_pendingCaravan == __instance) _pendingCaravan = null;
-        }
-
-        internal static void ClearPendingCaravan()
-        {
-            _pendingCaravan = null;
-            _handledCaravan = null;
-        }
-
-        internal static void ProcessPendingCaravan()
-        {
-            var vm = _pendingCaravan;
-            if (vm == null) return;
-            _pendingCaravan = null;
-            RunScreenTrade(vm, automatic: true);
-        }
-
         public static void ManualTrigger(SPInventoryVM vm)
         {
-            if (_pendingCaravan == vm) _pendingCaravan = null;
-            RunScreenTrade(vm, automatic: false);
-        }
-
-        private static void RunScreenTrade(SPInventoryVM vm, bool automatic)
-        {
-            string tag = automatic ? "[Caravan Auto]" : "[Manual Trade]";
+            const string tag = "[Manual Trade]";
             TradingEngine.WriteLog($"{tag} Triggered");
             void Skip(string reason)
             {
                 TradingEngine.WriteLog($"{tag} Skipped: {reason}");
-                if (!automatic) InformationManager.DisplayMessage(new InformationMessage($"[TradeOptimizer] {reason}"));
+                InformationManager.DisplayMessage(new InformationMessage($"[TradeOptimizer] {reason}"));
             }
 
             try
@@ -76,7 +35,7 @@ namespace TradeOptimizer
 
                 bool caravan = logic.OtherParty?.MobileParty?.IsCaravan == true;
                 var settlement = caravan ? null : logic.CurrentSettlementComponent?.Settlement;
-                if ((!caravan && settlement == null) || (automatic && !caravan))
+                if (!caravan && settlement == null)
                 {
                     Skip("Unsupported trader.");
                     return;
@@ -92,19 +51,11 @@ namespace TradeOptimizer
                 TradingEngine.WriteLog($"{tag} trader={logic.OtherParty?.Name}, caravan={caravan}, Tier1={tier1}, Tier2={tier2}, access={settings.InformationAccessDropdown.SelectedValue}, stance={settings.Stance}, simulation={settings.SimulationMode}, pendingDebt={logic.TransactionDebt}d");
                 if (caravan)
                 {
-                    _handledCaravan = new WeakReference<InventoryLogic>(logic);
                     var rows = vm.LeftItemListVM;
                     int colored = rows.Count(row => row.ProfitType != 0);
                     int comparisons = rows.Count(row => row.ItemRosterElement.EquipmentElement.Item?.ItemCategory is { } category
                         && logic.GetAveragePriceFactorItemCategory(category) > 0);
                     TradingEngine.WriteLog($"[Caravan] settlement={logic.CurrentSettlementComponent?.Settlement?.Name?.ToString() ?? "none"}, merchantRows={rows.Count}, colored={colored}, categoryAverages={comparisons}, gold={logic.InventoryListener.GetGold()}d");
-                    string? block = TradeCandidatePolicy.CaravanDraftBlock(!automatic, settings.ModEnabled,
-                        settings.AutoDraftCaravanTrade, logic.GetBoughtItems().Count != 0 || logic.GetSoldItems().Count != 0);
-                    if (block != null)
-                    {
-                        Skip(block);
-                        return;
-                    }
                     TradingEngine.WriteLog($"[Caravan] Tier 1 cost available={tier1}, live Tier 2 comparison={tier2 && comparisons > 0}");
                 }
 

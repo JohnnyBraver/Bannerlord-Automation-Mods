@@ -117,6 +117,38 @@ This does not isolate the effect of skill. Neither terminal valuation charges
 travel time or limits merchant cash. Use these results for model selection,
 not as a forecast of realized campaign income or XP.
 
+## Prosperity snapshots verified on 19 December
+
+The 15:50:16 UTC export matches the 13:48:07 Trade 273 save. The 15:51:09 export matches the 13:47:34 Trade 56 save. Both pairs have identical campaign time, party data and market records for all 53 towns. Both new exports contain 53 positive town prosperity values and zero export errors. Join earlier routes by save and settlement ID. The Trade 18 export has no matching prosperity snapshot.
+
+| Trade skill | Lowest | Median | Highest |
+| --- | ---: | ---: | ---: |
+| 273 | Tyal 1,270 | 4,114 | Sanala 6,625 |
+| 56 | Odokh 1,466 | 3,986 | Ortysia 7,852 |
+
+These snapshots support grouping results by prosperity without changing the original routes or quotes. The captured market data already reflects local conditions. Avoid applying a second prosperity multiplier to observed prices or demand.
+
+## Deferred question about shallow towns
+
+Full Dump measures local liquidity. In a shallow town, a steep projected
+bid drop can make a repurchase unattractive and lift the reverse-buy veto
+on an otherwise eligible sale. A large stack could then sell profitably
+in a town where the same goods are unusually cheap by world standards.
+Each unit still has to qualify. The preview itself sells nothing.
+
+The Tier 2 merchant band compares category price factors against other
+towns. The tooltip compares the item's neutral price against all towns,
+including this one. Both describe relative price. Even agreement on a
+strong discount gives little evidence about how many units another town
+could absorb. The expectation that towns tend toward prosperity levels
+their bound villages can sustain is a campaign hypothesis. These static
+exports cannot establish long-term growth or a hard prosperity cap.
+
+Leave the rules unchanged. Revisit if repeated large sales in strongly
+green markets clear the reverse-buy veto only with market resistance
+enabled. Compare the proceeds with what the same units could fetch along
+the next stops, accounting for falling bids and the cargo space freed.
+
 ## Roadside caravan and village tests
 
 ### Muinser the Silversmith, 19 December 15:17:28

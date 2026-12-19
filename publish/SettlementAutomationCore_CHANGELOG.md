@@ -4,6 +4,8 @@
 
 Required by Trade Optimizer v0.8.0. The existing single-transaction provider interface remains available.
 
+- Settlement exports now include town prosperity.
+
 ### Changed
 
 - Staged exact exchanges now check net spending within each transaction. Every order must fill at its quoted total and both parties must be able to settle before the next transaction.

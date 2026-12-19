@@ -1,29 +1,16 @@
-using System;
-using System.Linq;
-using System.Reflection;
-using HarmonyLib;
-using Helpers;
-using TaleWorlds.CampaignSystem;
-using TaleWorlds.CampaignSystem.Party;
-using TaleWorlds.CampaignSystem.Settlements;
-using TaleWorlds.Core;
-using TaleWorlds.InputSystem;
-using TaleWorlds.MountAndBlade;
-using TaleWorlds.CampaignSystem.ViewModelCollection.Inventory;
-using TaleWorlds.Library;
-using TaleWorlds.CampaignSystem.Inventory;
 using Bannerlord.UIExtenderEx;
 using SettlementAutomationCore;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core;
+using TaleWorlds.MountAndBlade;
 
 namespace TradeOptimizer
 {
     public class SubModule : MBSubModuleBase
     {
-        public static Harmony? HarmonyInstance { get; private set; }
         private static UIExtender? _uiExtender;
         private static bool _uiExtenderInitialized = false;
         public static string Version { get; private set; } = "vUnknown";
-
 
         protected override void OnSubModuleLoad()
         {
@@ -36,42 +23,6 @@ namespace TradeOptimizer
                 TradingEngine.WriteLog($"[SubModule] Loaded Trade Optimizer {Version}");
             }
             catch { }
-
-            try
-            {
-                HarmonyInstance = new Harmony("com.trading.optimizer");
-                
-                // Do manual patching for SPInventoryVM constructor to avoid Harmony annotation issues in v1.4.5
-                var targetConstructor = typeof(SPInventoryVM).GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).FirstOrDefault();
-                if (targetConstructor != null)
-                {
-                    var postfixMethod = typeof(TradingPatches).GetMethod("OnSPInventoryVMConstructed", BindingFlags.Public | BindingFlags.Static);
-                    if (postfixMethod != null)
-                    {
-                        HarmonyInstance.Patch(targetConstructor, postfix: new HarmonyMethod(postfixMethod));
-                    }
-                }
-
-                // Patch everything else (OnFinalizePostfix)
-                HarmonyInstance.PatchAll();
-            }
-            catch (Exception ex)
-            {
-                try
-                {
-                    string path = System.IO.Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                        "Mount and Blade II Bannerlord",
-                        "Configs",
-                        "TradeOptimizer_Error.txt"
-                    );
-                    System.IO.File.WriteAllText(path, ex.ToString());
-                }
-                catch
-                {
-                    // Ignore nested errors
-                }
-            }
         }
 
         protected override void OnBeforeInitialModuleScreenSetAsRoot()
@@ -86,12 +37,6 @@ namespace TradeOptimizer
             }
         }
         private static TradeOptimizerProvider? _provider;
-
-        protected override void OnApplicationTick(float dt)
-        {
-            base.OnApplicationTick(dt);
-            TradingPatches.ProcessPendingCaravan();
-        }
 
         protected override void OnGameStart(Game game, IGameStarter gameStarter)
         {
@@ -110,7 +55,6 @@ namespace TradeOptimizer
         public override void OnGameEnd(Game game)
         {
             base.OnGameEnd(game);
-            TradingPatches.ClearPendingCaravan();
             UnregisterAutomationHooks();
             PricingService.ClearCache();
         }
