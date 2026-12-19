@@ -85,6 +85,10 @@ Manual settlement drafts use current Core reservations on the live roster, inclu
 
 ### Conversion receipts
 
+Starting over the usable cargo limit does not prevent a cargo-neutral conversion. Core uses the same provider's earlier exact sales minus repurchases of the same equipment element. Restoration is bounded by the weight released since opening. The larger of ordinary headroom and this allowance applies to the staged buy. Ordinary purchases continue to see the actual remaining balance. Animal slots, reservations and gold limits are unchanged.
+
+For the Marunath example, 526 fully untracked meat with six reserved leaves at most 520 to sell and repurchase. Check the actual reservation on entry. A 521st unit needs ordinary capacity. The purchase signal, saturation, full quote and immediate resale check still apply. Look for `[XP conversion skipped]` for the reason or `[XP conversion planned]` for the proposed amounts. If staging fails, check Core for a rejected transfer. Only count a conversion after the sale receipt and final `[XP conversion]` message.
+
 Regression case from Amitatys: sell 54 clay for 640d and repurchase 54 for 765d without any other sale. Both staged inventories share rosters, so the final roster can match the initial one before the first confirmation. Core must check each batch's own transfer history before treating it as empty. Expect two confirmations, a net cost of 125d and 54 newly tracked units for a fully untracked stack. The sale callback checks item, quantity and total. The final purchase receipt can include further purchases after the exact staged repurchase. A purchase receipt alone cannot establish success.
 
 [RoundTripQuote](../TradeOptimizer/RoundTripQuote.cs) prices each sale and the corresponding repurchase in reverse stock order. The continuation excludes repurchases from sales and swaps, counts them against caps and permits additional ordinary buys.

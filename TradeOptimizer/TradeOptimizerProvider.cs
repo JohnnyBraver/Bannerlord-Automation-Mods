@@ -214,8 +214,10 @@ namespace TradeOptimizer
             if (settings == null || !settings.ModEnabled || !settings.AutoTradeOnEnterSettlement ||
                 !context.Settlement.IsTown || !PricingService.HasTier1Perks() ||
                 settings.LootHandling != LootHandlingMode.ConvertToTradeXp ||
-                Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay ||
-                (context.EnforceCargoLimit && context.NeedsToSellCargo)) yield break;
+                Campaign.Current.Models.CampaignTimeModel.CampaignStartTime.ElapsedDaysUntilNow < settings.InitialSettlementDaysDelay) yield break;
+
+            // A staged conversion restores exactly the released units. Core
+            // validates the pair and still exposes real headroom to ordinary buys.
 
             var signals = new TownPriceSignals(context);
             var vanilla = settings.VanillaIndicators ? new VanillaSignals(context, signals) : null;
@@ -230,18 +232,38 @@ namespace TradeOptimizer
             {
                 var element = stack.EquipmentElement;
                 var item = element.Item;
-                if (item == null || stack.Amount <= 0 || element.ItemModifier != null || item.IsAnimal || item.IsMountable ||
-                    !merchant.Any(m => m.Amount > 0 && m.EquipmentElement.Equals(element)) ||
-                    !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode, settings.LivestockTradingMode,
-                        settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true) ||
-                    !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode, settings.LivestockTradingMode,
-                        settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, false)) continue;
+                if (item == null || stack.Amount <= 0 || item.IsAnimal || item.IsMountable ||
+                    !TradeCandidatePolicy.IsCommodityCandidate(item)) continue;
 
-                int quantity = context.SellableItems.FirstOrDefault(s => s.Matches(element))?.AvailableQuantity ?? 0;
-                if (quantity <= 0 || quantity > stack.Amount) continue;
                 int? purchased = MarketPriceQueries.TryGetPurchaseHistory(stack, out int count, out _, TradingEngine.WriteLog)
                     ? count : (int?)null;
-                if (!TradeCandidatePolicy.CanConvert(purchased)) continue;
+                // Fully tracked goods are ordinary inventory, never conversion candidates.
+                if (purchased >= stack.Amount) continue;
+                void Skip(string why) => TradingEngine.WriteLog($"[XP conversion skipped] {item.Name}: owned={stack.Amount}, {why}");
+                if (!TradeCandidatePolicy.CanConvert(purchased))
+                {
+                    Skip(purchased.HasValue ? $"mixed stack, tracked={purchased}" : "unknown purchase history");
+                    continue;
+                }
+                if (element.ItemModifier != null || !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode,
+                        settings.LivestockTradingMode, settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, true) ||
+                    !TradeCandidatePolicy.CanTradeByMode(item, settings.FoodTradingMode, settings.LivestockTradingMode,
+                        settings.MountsTradingMode, settings.CraftingMaterialsTradingMode, false))
+                {
+                    Skip(element.ItemModifier != null ? "modified item" : "category must allow both buying and selling");
+                    continue;
+                }
+                if (!merchant.Any(m => m.Amount > 0 && m.EquipmentElement.Equals(element)))
+                {
+                    Skip("merchant has no matching stock");
+                    continue;
+                }
+                int quantity = context.SellableItems.FirstOrDefault(s => s.Matches(element))?.AvailableQuantity ?? 0;
+                if (quantity <= 0 || quantity > stack.Amount)
+                {
+                    Skip($"locked, reserved or unavailable, sellable={quantity}");
+                    continue;
+                }
                 float reference = vanilla?.Reference(element) ?? PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
                 int price = context.Logic.GetItemPrice(element, true);
                 // Test the next unit against the full opening stack, before the
@@ -253,25 +275,36 @@ namespace TradeOptimizer
                     vanilla == null ? signals.GetDiscount(element) : null, saturation: pressure);
                 if (reason != TradeBlockReason.None)
                 {
-                    if (reason == TradeBlockReason.InventorySaturation)
-                        TradingEngine.WriteLog($"[XP conversion skipped] {item.Name}: owned={stack.Amount}, margin={reference - price:F2}d, saturation={pressure:F2}d");
+                    Skip($"{reason}, quote={price}d, margin={reference - price:F2}d, saturation={pressure:F2}d");
                     continue;
                 }
                 // Rebuying retraces cheaper stock levels. Never exceed the opening quote.
                 float limit = price;
                 if (settings.MaximumUnitsPerItem > 0)
                 {
-                    if ((settings.PurchaseLimitScope == BuyCapMode.PerVisit ? quantity : stack.Amount) > settings.MaximumUnitsPerItem)
+                    int units = settings.PurchaseLimitScope == BuyCapMode.PerVisit ? quantity : stack.Amount;
+                    if (units > settings.MaximumUnitsPerItem)
+                    {
+                        Skip($"{units} units exceed {settings.PurchaseLimitScope} cap {settings.MaximumUnitsPerItem}");
                         continue;
+                    }
                 }
                 int valueLimit = int.MaxValue;
                 if (settings.MaximumValuePerItem > 0)
                 {
                     if (settings.PurchaseLimitScope == BuyCapMode.PerVisit) valueLimit = settings.MaximumValuePerItem;
-                    else if ((long)stack.Amount * price > settings.MaximumValuePerItem) continue;
+                    else if ((long)stack.Amount * price > settings.MaximumValuePerItem)
+                    {
+                        Skip($"inventory value {(long)stack.Amount * price}d exceeds cap {settings.MaximumValuePerItem}d");
+                        continue;
+                    }
                 }
-                var quote = RoundTripQuote.Estimate(context, element, quantity, budget, valueLimit, limit);
-                if (quote == null) continue;
+                var quote = RoundTripQuote.Estimate(context, element, quantity, budget, valueLimit, limit, out string rejection);
+                if (quote == null)
+                {
+                    Skip(rejection);
+                    continue;
+                }
                 // Conversion restores the opening stock but creates a new
                 // purchase receipt. Veto an immediate sale at that same stock.
                 int offer = context.Logic.MarketData.GetPrice(element, context.Party, true, context.Logic.OtherParty);
@@ -282,7 +315,7 @@ namespace TradeOptimizer
                     : TradeCandidatePolicy.SellPrice(settings, true, offer, projected, null);
                 if (wouldSell)
                 {
-                    TradingEngine.WriteLog($"[Hold] {item.Name}: XP conversion would trigger a fresh sale at {offer}d");
+                    Skip($"[Hold] rebuy average={projected:F2}d would trigger a fresh sale at {offer}d");
                     continue;
                 }
                 candidates.Add(quote);
@@ -290,11 +323,19 @@ namespace TradeOptimizer
 
             foreach (var quote in candidates.OrderBy(q => (double)q.NetCost / q.Quantity))
             {
-                if (quote.NetCost > budget) continue;
+                if (quote.NetCost > budget)
+                {
+                    TradingEngine.WriteLog($"[XP conversion skipped] {quote.Element.Item.Name}: net cost {quote.NetCost}d exceeds remaining {budget}d");
+                    continue;
+                }
                 budget -= quote.NetCost;
                 if (settings.SimulationMode)
                     TradingEngine.WriteLog($"[XP conversion preview] {quote.Quantity}x {quote.Element.Item.Name}: sell {quote.Revenue}d, rebuy {quote.Cost}d, cost {quote.NetCost}d. XP requires a later profitable sale.");
-                else yield return quote;
+                else
+                {
+                    TradingEngine.WriteLog($"[XP conversion planned] {quote.Quantity}x {quote.Element.Item.Name}, sale={quote.Revenue}d, rebuy={quote.Cost}d, net cost={quote.NetCost}d, opening cargo balance={context.CargoCapacityBalance:F1}");
+                    yield return quote;
+                }
             }
         }
 

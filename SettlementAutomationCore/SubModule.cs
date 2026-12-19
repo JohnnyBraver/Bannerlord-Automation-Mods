@@ -2587,7 +2587,7 @@ namespace SettlementAutomationCore
             AutomationMarketReport marketReport,
             string providerName,
             AutomationTransactionStage stage,
-            List<Action>? pendingReports = null, bool exactQuantity = false)
+            List<Action>? pendingReports = null, bool exactQuantity = false, int restoreQuantity = 0)
         {
             void Record(Action report)
             {
@@ -2688,12 +2688,7 @@ namespace SettlementAutomationCore
                 bool isCargo = !action.EquipmentElement.Item.IsAnimal && !action.EquipmentElement.Item.IsMountable;
                 if (isCargo && enforceCargo)
                 {
-                    float itemWeight = action.EquipmentElement.Item.Weight;
-                    if (itemWeight > 0)
-                    {
-                        int maxWeightBuy = (int)(Math.Max(0f, cargoBalance) / itemWeight);
-                        toBuy = Math.Min(toBuy, maxWeightBuy);
-                    }
+                    toBuy = LimitCargoPurchase(toBuy, cargoBalance, action.EquipmentElement.Item.Weight, restoreQuantity);
                 }
 
                 bool isAnimalOrMount = action.EquipmentElement.Item.IsAnimal || action.EquipmentElement.Item.IsMountable;

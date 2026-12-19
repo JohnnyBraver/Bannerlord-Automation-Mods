@@ -32,8 +32,9 @@ namespace TradeOptimizer
         // Price both legs on an isolated market. Reversing a transfer on the
         // same InventoryLogic would refund the last quote instead of repricing it.
         public static RoundTripQuote? Estimate(TradeContext context, EquipmentElement element, int quantity,
-            int budget, int valueLimit, float buyLimit)
+            int budget, int valueLimit, float buyLimit, out string reason)
         {
+            reason = "invalid quantity or unsupported market";
             if (quantity <= 0 || !context.Settlement.IsTown ||
                 !(context.Logic.MarketData is TownMarketData town)) return null;
             var market = new SimulatedTownMarketData(town);
@@ -46,8 +47,12 @@ namespace TradeOptimizer
                 // Buying back N units visits these exact stock levels in reverse.
                 int buy = market.GetPrice(element, context.Party, false, context.Logic.OtherParty);
                 if (!totals.TryAdd(sale, buy, context.AvailableMerchantGold, budget, valueLimit, buyLimit))
+                {
+                    reason = $"unit {i + 1}/{quantity}, {totals.Rejection}";
                     return null;
+                }
             }
+            reason = string.Empty;
             return new RoundTripQuote(element, totals);
         }
     }
@@ -58,13 +63,25 @@ namespace TradeOptimizer
         public int Revenue { get; private set; }
         public int Cost { get; private set; }
 
+        internal string Rejection { get; private set; } = string.Empty;
+
+        private bool Reject(string reason)
+        {
+            Rejection = reason;
+            return false;
+        }
+
         internal bool TryAdd(int sale, int buy, int merchantGold, int budget, int valueLimit, float buyLimit)
         {
-            if (sale <= 0 || buy <= 0 || buy > buyLimit) return false;
+            if (sale <= 0 || buy <= 0) return Reject($"invalid quote sell={sale}d buy={buy}d");
+            if (buy > buyLimit) return Reject($"rebuy {buy}d above opening {buyLimit}d");
             long revenue = (long)Revenue + sale;
             long cost = (long)Cost + buy;
-            if (revenue > merchantGold || cost > valueLimit || cost < revenue || cost - revenue > budget)
-                return false;
+            if (revenue > merchantGold) return Reject($"merchant needs {revenue}d, available {merchantGold}d");
+            if (cost > valueLimit) return Reject($"rebuy {cost}d exceeds value cap {valueLimit}d");
+            if (cost < revenue) return Reject($"unexpected spread, sale {revenue}d exceeds rebuy {cost}d");
+            if (cost - revenue > budget) return Reject($"net cost {cost - revenue}d exceeds available {budget}d");
+            Rejection = string.Empty;
             Quantity++;
             Revenue = (int)revenue;
             Cost = (int)cost;

@@ -6,6 +6,8 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Fixed
 
+- **Convert to Trade XP** can now sell and repurchase the unreserved portion of a fully untracked stack while over the cargo limit. Ordinary purchases still need space. The log distinguishes skipped, planned and confirmed conversions.
+
 - Ordinary town trades now stop before the next unit would qualify for an immediate reverse trade on reentry. Look for `[Hold]` in the log to compare both prices.
 
 - Convert to Trade XP reports success only after Core confirms both the quoted sale and the repurchase. The log records the sale separately and flags incomplete exchanges.

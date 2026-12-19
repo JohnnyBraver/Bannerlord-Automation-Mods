@@ -6,6 +6,8 @@ Required by Trade Optimizer v0.8.0. The existing single-transaction provider int
 
 ### Fixed
 
+- When a party starts over its cargo limit, a staged trade can restore matching cargo sold by the same provider in an earlier batch. The allowance cannot increase the opening overload or carry into ordinary purchases.
+
 - Providers can preview a town stock change on an isolated market to check fresh quotes without changing the draft.
 
 - Core now settles each staged exchange with recorded transfers even when a later exchange has already restored the original inventory. This prevents a sale from losing its gold and trade history during a repurchase.

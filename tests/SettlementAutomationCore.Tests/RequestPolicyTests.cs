@@ -13,6 +13,31 @@ namespace SettlementAutomationCore.Tests
 {
     public class RequestPolicyTests
     {
+        [Fact]
+        public void OverweightStagedPurchaseCanRestoreOnlyReleasedCargo()
+        {
+            const int released = 526 - 6;
+            const float initial = -1250f;
+            float balance = initial + released * 10;
+            int restore = SubModule.StagedRestoration(initial, balance, 10, released);
+            Assert.Equal(520, SubModule.LimitCargoPurchase(520, balance, 10, restore));
+            Assert.Equal(520, SubModule.LimitCargoPurchase(521, balance, 10, restore));
+            Assert.Equal(395, SubModule.LimitCargoPurchase(520, balance, 10, 0));
+            Assert.Equal(0, SubModule.LimitCargoPurchase(1, balance - 520 * 10, 10, 0));
+        }
+
+        [Theory]
+        [InlineData(-120, -100, 2, 2)]
+        [InlineData(-120, -110, 2, 1)]
+        [InlineData(-120, -120, 2, 0)]
+        [InlineData(-120, 200, 0, 0)]
+        [InlineData(-120, 200, 2, 2)]
+        [InlineData(0, 200, 2, 0)]
+        public void RestorationUsesUnmatchedUnitsAndOpeningDeficit(float opening, float current, int sold, int expected)
+        {
+            Assert.Equal(expected, SubModule.StagedRestoration(opening, current, 10, sold));
+        }
+
         [Theory]
         [InlineData(1, 0, false, true)] // A staged rebuy has already restored the roster.
         [InlineData(0, 1, false, true)]
