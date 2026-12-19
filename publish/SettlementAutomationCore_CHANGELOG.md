@@ -6,6 +6,10 @@ Required by Trade Optimizer v1.0.0. The existing single-transaction provider int
 
 - Settlement exports now include town prosperity.
 
+### Fixed
+
+- Fixed a bug that could make Core report both Trade perks as missing after loading another save in the same game session. Core now checks perks against the active campaign.
+
 ### Changed
 
 - Staged exact exchanges now check net spending within each transaction. Every order must fill at its quoted total and both parties must be able to settle before the next transaction.

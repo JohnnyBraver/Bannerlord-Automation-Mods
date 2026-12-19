@@ -269,7 +269,7 @@ namespace TradeOptimizer
         public int InventorySaturationResistance { get; set; } = 10;
 
         [SettingPropertyInteger("Market Saturation Resistance (%)", 0, 200, RequireRestart = false,
-            HintText = "At towns, simulate selling all unreserved units. At 100%, a 25% bid drop adds 25% of the resale reference to the margin required for another unit. 200% doubles that cost. Adds to inventory resistance in all stances. 0 disables this check.", Order = 3)]
+            HintText = "At 100%, if selling your unreserved stack would cut the town's offer by 25%, the mod values the next unit 25% lower. Set 0 to disable or 200% to double the penalty.", Order = 3)]
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int MarketSaturationPercent { get; set; } = 100;
 

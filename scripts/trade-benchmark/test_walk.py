@@ -3,6 +3,37 @@ import walk
 
 
 class WalkTests(unittest.TestCase):
+    def test_discount_only_caps_the_basis_at_reference(self):
+        class Town:
+            def quote(self, k, delta, sell):
+                return 20 - delta
+
+        def cost(model, ref):
+            return walk.extra(model, Town(), "grain", 10, ref, 0)
+        self.assertEqual(cost("dump", 80), 40)
+        self.assertEqual(cost("hybrid", 80), 20)
+        self.assertEqual(cost("absolute", 80), 10)
+        self.assertEqual(cost("cheap", 80), 10)
+        self.assertEqual(cost("cheap", 12), 6)
+
+    def test_resistance_scales_only_full_dump(self):
+        class Market:
+            def quote(self, item, delta, sell):
+                return 30 - delta
+        for n in range(0, 151, 25):
+            self.assertAlmostEqual(walk.extra("dump", Market(), "grain", 15, 32, 0, n), 16*n/100)
+            self.assertEqual(walk.extra("cargo", Market(), "grain", 15, 32, 0, n), 0)
+
+    def test_saneopa_grain_uses_projected_town_stock(self):
+        class Town:
+            def quote(self, k, delta, sell):
+                return 5 if delta >= 123 else 6
+
+        for owned in (38, 131, 224, 309):
+            units = owned - 8
+            self.assertEqual(walk.extra("dump", Town(), "grain", units, 8.1081, 38-owned), 0)
+        self.assertGreater(walk.extra("dump", Town(), "grain", 123, 8.1081, 0), 1.35)
+
     def test_routes_share_start_and_partition_map(self):
         towns = [type("Town", (), {"id": i})() for i in range(53)]
         xy = {i: (i, 0) for i in range(53)}

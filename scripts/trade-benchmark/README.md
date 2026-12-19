@@ -45,7 +45,7 @@ rumors, party changes, animal trading, travel costs or replenishment are modeled
 Cargo resistance is 10 throughout. Alternatives add one penalty to cargo.
 Value charges 10% of reference per 5,000d of surplus base value, capped at 100%.
 Dump charges reference times the fractional decline after selling all surplus
-into the opening market. Depth fits this decline to a hypothetical 10% premium
+into the current draft market. Dump and depth use the current reference and quote bids at the current stock delta and that delta plus surplus. Depth fits this decline to a hypothetical 10% premium
 and spreads inventory across two markets. These are experimental proxies.
 The script is independent of the temporary in-game comparison build.
 

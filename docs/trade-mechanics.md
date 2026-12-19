@@ -91,7 +91,7 @@ Auto-trade on Settlement Entry controls the Core provider. Switching it off leav
 
 [TradeMarketSnapshot](../TradeOptimizer/TradePlanningModels.cs) records physical quantities and full purchase history when Tier 1 access permits it. A failed lookup remains unknown. Only a successful lookup can establish zero tracked units. Consumption can leave more recorded purchases than owned units.
 
-1. [TradePlanner](../TradeOptimizer/TradePlanner.cs) simulates permanent trades on cloned rosters. It takes eligible sales first, then ranks purchases and builds swaps. Purchases replenish the merchant’s purse for any later retry. Every sale, including each unit of a swap, updates one cargo position. Its tracked prefix records actual marginal proceeds. Ordinary trades cannot reverse direction on the same stack.
+1. [TradePlanner](../TradeOptimizer/TradePlanner.cs) simulates permanent trades on cloned rosters. It takes eligible sales first, then ranks purchases and builds swaps. Purchases replenish the merchant's purse for any later retry. Every sale, including each unit of a swap, updates one cargo position. Its tracked prefix records actual marginal proceeds. Ordinary trades cannot reverse direction on the same stack.
 2. Purchases can restore the merchant's ability to pay. Retry only sales blocked by that purse, stopping on no progress or after eight passes. The ordinary buy loop shares its 1,000 iteration guard across passes. These are work limits in the optimizer. Core has no fixed transaction count for free trade.
 3. [TradeOptimizerProvider](../TradeOptimizer/TradeOptimizerProvider.cs) evaluates **Convert to Trade XP** on retained inventory. A mixed stack becomes eligible only after independent permanent sales exhaust its purchase ledger. Selling tracked goods just to convert them is never a goal. A swap can permanently give up untracked units. Only retained units can acquire a new cost basis.
 4. [TradeOperation](../TradeOptimizer/TradeOperation.cs) compiles quantities and gold into exact vanilla transfer histories. Core stages them before confirmation. The optimizer's continuation issues no additional orders. Simulation previews trades without submitting orders.
@@ -198,7 +198,30 @@ For each additional unit, require estimated resale margin above `resistance Ã— m
 
 ### Market Saturation Resistance
 
-The default of 100% uses the full dump from the [benchmark](trade-saturation-experiment.md). At towns, preview selling every unreserved unit of that item against the opening market. Update the quantity as the draft changes. A drop from 30d to 15d adds 16d to the required margin at a 32d reference, 8d at 50% or 32d at 200%. Zero restores cargo-only behavior. Villages and caravans keep cargo resistance alone. The reverse purchase check uses the projected post-sale market to represent a fresh visit.
+**What could the next unit sell for after we unload the stock we already carry?** The [Full Dump model](trade-saturation-experiment.md) previews selling every unreserved unit of one item. It compares the town's bid now (`B`) with its bid for one more unit afterward (`E`). Both quotes are on the selling side, so the buy/sell spread does not count as price impact.
+
+With resale reference `R` and resistance `w` (100% = 1), the penalty is `R * max(0, 1 - E/B) * w`. At 100%, when the bid falls, the calculation simplifies to
+
+```text
+Estimated resale value of the next unit = R * E/B
+Remaining margin = estimated resale value - purchase price - cargo penalty
+```
+
+If the bid halves and the reference is 32d, the default penalty is 16d. At 50% resistance it is 8d, and at 200% it is 32d. Zero disables market resistance. Villages and caravans use cargo resistance alone.
+
+**Why demand cancels out.** For ordinary goods, let `D` be category demand and `S` the effective stock term `0.1 * supply + 0.04 * stocked value + 2`, including the next unit in the sale quote. Selling the stack increases that term by `dS`. Ignoring rounding and price clamps, and holding demand and the price multiplier `K` fixed during the preview, the [native price model](trade-saturation-experiment.md#rules-tested) gives
+
+```text
+B = K * (D / S)^0.6
+E = K * (D / (S + dS))^0.6
+E/B = (S / (S + dS))^0.6
+```
+
+Demand and any common multiplicative trade penalty cancel in the ratio. A fall from 60d to 45d therefore gives the same 25% impact as a fall from 140d to 105d. This separates how cheap the item is from how large your stack is relative to local supply. Demand still affects the quotes and can influence the resale reference. The game rounds prices and applies clamps, so cancellation is approximate in practice, especially for cheap goods like Grain.
+
+**Lageta Planks.** The town asked 88d and offered 78d. With 24 Planks already owned, the logged penalty implies a bid of 57d after unloading them. At a 111.43d reference, the next unit was worth an estimated `111.43 * 57/78 = 81.43d`. After the 88d purchase and 0.07d cargo penalty, the margin was **-6.64d** despite the green 30% discount. Selling across several towns might yield more. The model assumes a single destination with similar relative price impact.
+
+Both bids use the current draft stock. Purchased units leave the town before the preview adds them back. The reverse purchase check uses the projected post-sale market to represent a fresh visit.
 
 Subtract the combined amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks only cargo saturation after permanent sales and before the temporary sale because it restores the same quantity. Any additional purchases face both checks. Reports retain actual prices.
 

@@ -387,7 +387,7 @@ namespace TradeOptimizer
                         ? request.TownSignals.Reference(stack.EquipmentElement)
                         : snapshot.GetBuyReferencePrice(stack.IdentityKey);
                     int currentlyOwned = state.GetOwnedCount(stack.IdentityKey);
-                    float saturation = Saturation(settings, state, stack, currentlyOwned);
+                    float saturation = Saturation(settings, state, stack, currentlyOwned, reference: avgPrice);
                     float unitProfit = avgPrice - currentPrice - saturation;
                     float itemWeightDivisor = stack.Weight > 0.01f ? stack.Weight : 0.01f;
                     float profitDensity = unitProfit / itemWeightDivisor;
@@ -524,8 +524,8 @@ namespace TradeOptimizer
             var settings = request.Settings;
             int owned = state.GetOwnedCount(buy.IdentityKey);
             var opening = snapshot.PlayerStacks.FirstOrDefault(s => s.IdentityKey == buy.IdentityKey);
-            float pressure = Saturation(settings, state, buy, owned);
             float reference = request.TownSignals?.Reference(buy.EquipmentElement) ?? buy.BuyReferencePrice;
+            float pressure = Saturation(settings, state, buy, owned, reference: reference);
             float gain = reference - quote - pressure;
             float allowed = Math.Max(0, gain) * settings.SwapOpportunityCostPercent / 100f;
             string details = $"[Swap Evaluation] {result} | capacity={state.UsableCapacity:F1}, resistance={settings.InventorySaturationResistance}, premium={settings.ExpectedFutureSalePremiumPercent}%, limit={settings.SwapOpportunityCostPercent}% | " +
@@ -773,7 +773,10 @@ namespace TradeOptimizer
                 ?? PricingService.GetReferencePrice(logic, element, null, 0, true);
             if (market <= 0) return Reject("UnknownReference");
             int remaining = state.GetOwnedCount(stack.IdentityKey) - extra - 1;
-            float pressure = Saturation(request.Settings, state, stack, remaining);
+            var afterSale = request.TownPrices == null ? null :
+                SimulatedTownMarketData.PreviewTransfer(draft ?? context.Logic.MarketData, element, 1);
+            float pressure = Saturation(request.Settings, state, stack, remaining, afterSale,
+                request.TownSignals?.Reference(element, preview: afterSale));
             float expected = TradeCandidatePolicy.ExpectedSale(market, request.Settings.ExpectedFutureSalePremiumPercent);
             return new SwapCandidate(stack, (expected - offer - pressure) / stack.Weight, offer, market,
                 expected, pressure, available, extra + 1, draft);

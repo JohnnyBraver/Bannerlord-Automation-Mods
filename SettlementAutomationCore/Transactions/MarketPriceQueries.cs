@@ -13,58 +13,29 @@ namespace SettlementAutomationCore.Transactions
 {
     public static class MarketPriceQueries
     {
-        private static PerkObject? _appraiserPerk;
-        private static PerkObject? _wholeSellerPerk;
-        private static PerkObject? _caravanMasterPerk;
-        private static PerkObject? _marketDealerPerk;
-        private static bool _perksInitialized;
+        // DefaultPerks belongs to the active campaign. A save reload can replace
+        // perk identities without unloading this assembly. Never retain them or
+        // latch an early lookup failure across calls.
+        public static bool HasTier1Perks(Action<string>? log = null) => HasTradePerk(1, log);
 
-        private static void InitializePerks(Action<string>? log)
+        public static bool HasTier2Perks(Action<string>? log = null) => HasTradePerk(2, log);
+
+        private static bool HasTradePerk(int tier, Action<string>? log)
         {
-            if (_perksInitialized) return;
             try
             {
-                _appraiserPerk = DefaultPerks.Trade.Appraiser;
-                _wholeSellerPerk = DefaultPerks.Trade.WholeSeller;
-                _caravanMasterPerk = DefaultPerks.Trade.CaravanMaster;
-                _marketDealerPerk = DefaultPerks.Trade.MarketDealer;
+                var hero = Hero.MainHero;
+                if (hero == null) return false;
+                var first = tier == 1 ? DefaultPerks.Trade.Appraiser : DefaultPerks.Trade.CaravanMaster;
+                var second = tier == 1 ? DefaultPerks.Trade.WholeSeller : DefaultPerks.Trade.MarketDealer;
+                return (first != null && hero.GetPerkValue(first)) ||
+                       (second != null && hero.GetPerkValue(second));
             }
-            catch
+            catch (Exception ex)
             {
-                try
-                {
-                    var defaultPerksType = typeof(PerkObject).Assembly.GetType("TaleWorlds.CampaignSystem.CharacterDevelopment.DefaultPerks");
-                    var tradeType = defaultPerksType?.GetNestedType("Trade", BindingFlags.Public | BindingFlags.NonPublic);
-                    if (tradeType != null)
-                    {
-                        _appraiserPerk = tradeType.GetProperty("Appraiser", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as PerkObject;
-                        _wholeSellerPerk = tradeType.GetProperty("WholeSeller", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as PerkObject;
-                        _caravanMasterPerk = tradeType.GetProperty("CaravanMaster", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as PerkObject;
-                        _marketDealerPerk = tradeType.GetProperty("MarketDealer", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as PerkObject;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    log?.Invoke($"[Perk Initialization Error] {ex.Message}");
-                }
+                log?.Invoke($"[Trade perk lookup] Tier {tier} unavailable, will retry: {ex.Message}");
+                return false;
             }
-            _perksInitialized = true;
-        }
-
-        public static bool HasTier1Perks(Action<string>? log = null)
-        {
-            if (Hero.MainHero == null) return false;
-            InitializePerks(log);
-            return (_appraiserPerk != null && Hero.MainHero.GetPerkValue(_appraiserPerk)) ||
-                   (_wholeSellerPerk != null && Hero.MainHero.GetPerkValue(_wholeSellerPerk));
-        }
-
-        public static bool HasTier2Perks(Action<string>? log = null)
-        {
-            if (Hero.MainHero == null) return false;
-            InitializePerks(log);
-            return (_caravanMasterPerk != null && Hero.MainHero.GetPerkValue(_caravanMasterPerk)) ||
-                   (_marketDealerPerk != null && Hero.MainHero.GetPerkValue(_marketDealerPerk));
         }
 
         public static float? GetTownBuyPriceAverage(EquipmentElement element)
