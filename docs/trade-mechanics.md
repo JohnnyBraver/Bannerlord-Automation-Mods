@@ -1,5 +1,7 @@
 # Trade Optimizer mechanics and evidence
 
+See [Inventory saturation experiments and field observations](trade-saturation-experiment.md) for the four-model replay, caravan price indicators and village Felt sales.
+
 See [Trading stance experiments](trade-stance-experiments.md) for the proposed travel assumptions, Amitatys estimates and open questions about player-visible signals. The economic parameter sweeps remain exploratory. The implemented signal rules are below.
 
 Scope covers Trade Optimizer 0.8.0, Settlement Automation Core 0.7.1 and the local Native v1.5.7 installation. The vanilla findings below come from inspecting TaleWorlds.CampaignSystem.dll and TaleWorlds.CampaignSystem.ViewModelCollection.dll. Method names are included so a maintainer can recheck the installed assemblies with ILSpy after an update. The numerical experiment uses synthetic markets. The draft indicator still needs a live campaign check.

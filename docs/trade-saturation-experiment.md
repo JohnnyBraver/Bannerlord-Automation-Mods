@@ -1,0 +1,171 @@
+# Inventory saturation experiments and field observations
+
+December 2026 · Trade Optimizer 0.8.0 development · Core 0.7.1 · Native v1.5.7
+
+## Findings for the next design pass
+
+The simple full-stack dump is a credible candidate for production. Keep the
+cargo-only rule as a control. Test the strength of the extra penalty independently
+of XP conversion, which preserves cargo. The results below describe experiments.
+The installed diagnostic build still executes the cargo-only planner.
+
+A cheap purchase can be hard to unwind. Cargo resistance measures the space
+already committed. Market resistance asks how much worse the next sale quote
+would be if we sold our unreserved stock. Higher resistance can also enable a
+sale. When repurchasing stops being attractive, the existing one-unit reverse
+check no longer vetoes the sale. The new penalty alone never authorizes a sale.
+
+## Rules tested
+
+Let R be the opening resale reference, q the available units after reservations,
+B the merchant bid and E the next bid after selling q. Compare bids on the same
+side of the spread. A stock update of q units on a simulated town market is
+sufficient to obtain E. The endpoint drop is not the average loss on the sale.
+
+| Variant | Marginal penalty in denars |
+| --- | --- |
+| Cargo | Resistance × min(1, owned weight / usable capacity) × unit weight / 10 |
+| Value | Cargo plus R × min(1, q × item base value / 50,000) |
+| Full dump | Cargo plus R × max(0, 1 − E/B) |
+| Lookahead | Cargo plus the projected marginal bid loss across two favorable markets |
+
+The trial used cargo resistance 10 and full strength additive market costs.
+The value rule charges 10% at 5,000d. These are calibration choices.
+For example, a 50% drop at a reference of 32d adds 16d to the next purchase's
+required margin. A flat integer bid can conceal small changes or a price floor.
+
+For ordinary trade goods the native base factor is proportional to
+`(demand / (0.1 × supply + 0.04 × stocked value + 2))^0.6` inside its clamps.
+Selling prices include the transferred item's value. The game adjusts category
+stock by base value. See TownMarketData, DefaultTradeItemPriceFactorModel and
+[the cloned market](../SettlementAutomationCore/Transactions/SimulatedTownMarketData.cs).
+DefaultSettlementEconomyModel scales base demand with prosperity and adds a
+luxury term above 3,000 prosperity for applicable categories. Demand smoothing
+retains 85% of the previous demand per update.
+
+Lookahead fits a normalized slope from B and E, re-anchors the curve at
+T = 1.10 × R and assigns the next unit to the least loaded market. For q > 0
+and positive falling quotes, the fitted slope is
+`((B/E)^(1/0.6) - 1) × (T/B)^(1/0.6) / q`. The loss is
+`T × (1 - (1 + slope × floor(q / horizons))^(-0.6))`.
+The diagnostic defaults were 2, 3 and 5 markets for Aggressive, Balanced and
+Selective. The benchmark uses two. A projected market count to R is a proxy.
+Actual stops also depend on perks, cost basis, reverse checks and merchant gold.
+
+## What the live comparison established
+
+The diagnostic compared the pre-refactor planner at 5621d8b with 14d30af,
+then simulated additional variants on separate clones. Only the current plan
+was submitted to Core. Use the visit ID to match TradeOptimizerComparison_Log
+with TradeOptimizer_Log and confirm actual fills in SettlementAutomationCore_Log.
+SIGNAL separates category band, tooltip percentages and actual quotes.
+DEPTH includes the opening, current and simulated dumps against one fixed market.
+The alternative plans share the player's opening inventory at every stop.
+
+* Jalmarys, 19 December 14:37:03, visit 05dc46760a. The 35 signal and dump
+  records reconciled with inventory and receipts. 348 surplus Grapes moved
+  the bid from 30d to 5d. 352 Meat moved it from 33d to 14d. Despite similar
+  weights, the drops were 83% and 58%.
+* Rhotae, 14:48:23, bef835fec2. Cargo bought 68 Grapes on a 50% discount.
+  Value bought 64. Dump and depth held. The alternatives also proposed selling
+  22 Planks instead of six because the reverse purchase lost its appeal.
+* Diathma, 14:59:49, 71db788713. Cargo held 425 Grapes and bought another
+  34 Cheese. The alternatives sold 16 Grapes and bought no Cheese.
+* Marunath, 15:10:28, 73508961e6. Cargo and value converted 59 Meat for 194d
+  spread. Dump and depth skipped it. Reconsider charging a purchase penalty
+  when the conversion restores the same goods.
+
+**Do not sum alternative profits across live visits.** At Amitatys, 14:42:43,
+the player started with 35 Felt. Cargo bought 54, value nine, dump 26 and
+depth 24. At Rhotae all three alternatives proposed selling 72, even though
+their independent holdings would have been only 44, 61 and 59. They also
+proposed selling 75 Beer with only 47, 36 and 37 available after the observed
+one-unit reduction and eight reserved. Repeated visits can count the same
+sale opportunity again. These discrepancies motivated independent portfolios.
+
+## Independent portfolios
+
+See the [replay method](../scripts/trade-benchmark/README.md) and
+[complete paired results](../scripts/trade-benchmark/results.md). Use the
+three December 16 and 19 settlement exports, seed 42, 100 runs, ten stops.
+Run each save once with complete available goods and once with --common.
+Four route types and four models give 9,600 portfolios and 96,000 trade stops.
+No town repeats. No updates for caravans, consumption or travel occur.
+
+The table averages the three geographic styles excluding random. Each cell
+is the change in cash plus the change in surplus liquidation value across
+three unseen markets, in denars. Starting stock is valued in the same markets.
+
+| Trade skill | Initial free weight | Cargo | Value | Dump | Depth |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 18 | −121 | 5,822 | 6,158 | 6,512 | 6,549 |
+| 56 | −1,456 | 6,627 | 7,038 | 7,210 | 7,240 |
+| 273 | 33,022 | 17,109 | 20,932 | 22,599 | 21,707 |
+
+The trading-only character bought 3,162 units and resold 402 on average
+under cargo. Dump bought 1,841 and resold 387. Depth bought 1,510 and
+resold 382. Count opening surplus first. Dump beat depth on 279 of 300
+geographic routes for this save. The common 16-good basket preserved the
+ranking by save. **Changing the endpoint matters.** With only one unseen
+liquidation market, depth led on all three saves. The Trade 273 results
+were 20,197d for depth and 18,307d for dump.
+
+The offline trader approximates the game's marginal prices, uses common
+tooltip thresholds and omits swaps, perk-specific decisions and conversion.
+The three saves differ in starting inventory, wealth, prices and capacity.
+This does not isolate the effect of skill. Neither terminal valuation charges
+travel time or limits merchant cash. Use these results for model selection,
+not as a forecast of realized campaign income or XP.
+
+## Roadside caravan and village tests
+
+### Muinser the Silversmith, 19 December 15:17:28
+
+Both perks were active. The caravan log says settlement=none, merchantRows=2,
+colored=0, categoryAverages=0. Hardwood showed an 18d ask, an 8d bid,
+merchant row 0, player row −1 and 60 owned with 53 tracked at 10.99d.
+The crafting category blocked buying. Butter independently failed its reference
+check. Neither failure establishes a cargo veto.
+
+SPItemVM.UpdateProfitType initializes the row to zero and exits the merchant
+branch without a current village or fortification. The player's profit row
+compares their bid against recorded cost independently. A low bid from the
+caravan cannot turn the merchant row red. InventoryLogic.CurrentSettlementComponent
+comes from Settlement.CurrentSettlement. ItemMenuVM falls back to the nearest
+town to the main party on the road. TownHelpers.CalculatePriceDeviationRatio
+compares that town's neutral item quote to the mean across all towns.
+
+The screenshot's 61% discount therefore describes the nearby town's relative
+price. Dividing the caravan ask by 0.39 does not recover the world average.
+The visible Marunath sale rumor at 36d implies 18d gross upside on a first
+unit bought for 18d if still available. Even a fresh rumor cannot establish
+a sale at that price for all 249 units. A future test could compare the live ask
+with visible destination bids and verify them on arrival. Keep stale settlement
+state out of the decision. No caravan or village rules changed in this study.
+
+### Felt from Marunath to Dunglanys, 19 December
+
+Marunath sold the player 58 Felt for 5,121d at 15:10:28. Diantogmail, Imlagh,
+Morihig and Aster each bought nine at 104d between 15:13:19 and 15:13:40.
+Each purse finished below 104d. Diantogmail started with 1,028d and the
+others with 1,000d. The villages paid 3,744d and released 360 weight.
+Dunglanys bought the last 22 for 3,455d at 15:13:46. Total receipts were
+7,199d and the trading gain was 2,078d before travel expenses.
+
+Dunglanys had 63,751d, an opening bid of 182d, a last sale at 137d and a
+post-sale bid of 136d. Estimate the alternative by fitting the unclamped
+native curve above at fixed demand and penalty. For each unrounded opening
+bid x in [182,183) and post-sale bid y in [136,137), sample both at 0.005d
+intervals. Set k = ((x/y)^(1/0.6) − 1) / 22. Price unit i from zero as
+floor(x / (1 + k × i)^0.6). Keep curves with unit 21 at 137d and first
+22 totaling 3,455d. The 1,155 matching grid points give **7,645–7,670d**
+for 58 units, 446–471d above the mixed route. The last bid falls to 101–102d.
+This is a conditional estimate, not a confidence interval. The extra units
+were never sold there. Native rounding, intervening market changes and the
+optimizer's stopping rules could change the result.
+
+The much smaller benefit of combining markets appears at the tail. Selling
+53–54 units to Dunglanys first and the last four or five at 104d would
+beat the town-only estimate by 3–7d across the fitted curves, assuming a
+village was still accessible. Only two to four units strictly beat the town
+bid. The rest tie. This says little about another town with shallower demand.
