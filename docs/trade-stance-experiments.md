@@ -1,6 +1,6 @@
 # Trading stance experiments
 
-Design notes after `c26e7c8`. The installed behavior is documented in [Trade Optimizer mechanics](trade-mechanics.md). No settings changes, renames or parameter values have been approved. Selective below is a working name for the current Max Profit stance.
+Design notes after `c26e7c8`. The installed behavior is documented in [Trade Optimizer mechanics](trade-mechanics.md). The signal matrix is now implemented under Vanilla Indicators. The parameter sweeps below remain research only.
 
 ## What should make a trader hold?
 
@@ -57,7 +57,7 @@ At 20%, estimated realized profits were 143d, 850d and 1,685d respectively, agai
 
 The undiscounted model barely trades. A flat 20% discount simply turns the three premiums into effective holding multipliers of 0.96, 0.88 and 0.80. Avoid separate controls for terms that always cancel or combine. Test continuous cargo pressure against both empty and full parties. Avoid counting the same cargo cost again in swaps. At 1,032 Grain and an 8d quote even Selective has only about 0.43d estimated upside after saturation before waiting costs. Check whether the required return justifies that cargo.
 
-## Open question — translating estimates into visible decisions
+## Validation plan — translating estimates into visible decisions
 
 Before tuning numbers, compare the numerical model above with a version limited to visible evidence under Vanilla Progression. Treat the precise estimate as a research benchmark. A green eligibility gate alone cannot prevent hidden precision from deciding the last unit, ranking a purchase or changing a swap.
 
@@ -73,6 +73,6 @@ One candidate is to let stance choose which visible bands justify action at low 
 
 ## Next campaign sample
 
-Keep the current build as a baseline. Compare cheap production towns, expensive destinations, repeated regional stops and the first stop after leaving a region. Separate perk transitions and low versus high cargo fullness. Match planner decisions to Core confirmations and distinguish same-save retries from travel.
+Use the c26e7c8 run above as a baseline. Compare cheap production towns, expensive destinations, repeated regional stops and the first stop after leaving a region. Separate perk transitions and low versus high cargo fullness. Match planner decisions to Core confirmations and distinguish same-save retries from travel.
 
 For each useful case, recover the opening inventory, reserves, quotes, visible signals, purchase history where available, first rejected unit, reverse quote and actual transfers. Mark absent signals or intermediate quotes as unknown. If the logs lack the visible band needed to settle a decision, identify that gap before adding diagnostics. Compare turnover, realized return, cargo concentration, cash tied up, credited XP where observable and unchanged reentries. Choose parameters only after checking several markets.

@@ -249,7 +249,7 @@ namespace TradeOptimizer.Tests
         [InlineData(TradingStance.Aggressive, null, 0, 11, false)]
         [InlineData(TradingStance.Aggressive, 3, 0, 10, false)]
         [InlineData(TradingStance.Balanced, 3, 0, 11, false)]
-        [InlineData(TradingStance.MaxProfit, 3, 0, 11, false)]
+        [InlineData(TradingStance.Selective, 3, 0, 11, false)]
         public void SalePriorityRequiresRemainingProfitablePurchases(TradingStance stance, int? bought, int sold, int quote, bool expected)
         {
             Assert.Equal(expected, TradeCandidatePolicy.PrioritizeProfitableSale(stance, bought, sold, 10, quote));
@@ -344,7 +344,7 @@ namespace TradeOptimizer.Tests
                 SwapCandidateAvailable = false,
                 SwapProfitDensity = 0f,
                 ProfitDensity = 60f,
-                Stance = TradingStance.MaxProfit,
+                Stance = TradingStance.Selective,
                 CargoFullness = 0.25f,
                 CargoLimitThreshold = 0.90f,
                 GoodBuyLimit = 70f,

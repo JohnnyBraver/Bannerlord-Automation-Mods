@@ -81,6 +81,7 @@ namespace TradeOptimizer
         public bool HasPurchaseSignal { get; }
         public TownPriceSignals? TownPrices { get; }
         public VanillaSignals? Signals { get; }
+        public VanillaSignals? TownSignals => TownPrices == null ? null : Signals;
         public ISet<string> ExcludedItemKeys { get; }
         public bool ApplyTransfers { get; }
         public bool Automatic { get; }
@@ -148,8 +149,13 @@ namespace TradeOptimizer
         public IReadOnlyList<TradeMarketStack> MerchantStacks { get; }
         public IReadOnlyDictionary<string, float> BuyReferencePrices { get; }
 
-        public static TradeMarketSnapshot Capture(SPInventoryVM vm, InventoryLogic? logic)
+        public static TradeMarketSnapshot Capture(SPInventoryVM vm, InventoryLogic? logic, VanillaSignals? signals = null)
         {
+            float OpeningReference(EquipmentElement element) =>
+                signals != null && TradeCandidatePolicy.IsCommodityCandidate(element.Item)
+                    ? signals.Reference(element)
+                    : PricingService.GetReferencePrice(logic, element, null, 0f, isSelling: false);
+
             var playerStacks = new List<TradeMarketStack>();
             var merchantStacks = new List<TradeMarketStack>();
             var buyReferencePrices = new Dictionary<string, float>(StringComparer.Ordinal);
@@ -185,12 +191,7 @@ namespace TradeOptimizer
                         if (count != item.ItemCount)
                             TradingEngine.WriteLog($"[Inventory] {itemObj.Name}: owned={item.ItemCount}, ledger={count}, untracked={Math.Max(0, item.ItemCount - count)}, average={purchasePrice:F2}d");
                     }
-                    float buyReference = PricingService.GetReferencePrice(
-                        logic,
-                        equipmentElement,
-                        null,
-                        0f,
-                        isSelling: false);
+                    float buyReference = OpeningReference(equipmentElement);
 
                     buyReferencePrices[key] = buyReference;
                     if (caravan && TradeCandidatePolicy.IsCommodityCandidate(itemObj))
@@ -224,12 +225,7 @@ namespace TradeOptimizer
                     string key = TradingEngine.GetTradeIdentityKey(equipmentElement);
                     if (!buyReferencePrices.TryGetValue(key, out float buyReference))
                     {
-                        buyReference = PricingService.GetReferencePrice(
-                            logic,
-                            equipmentElement,
-                            null,
-                            0f,
-                            isSelling: false);
+                        buyReference = OpeningReference(equipmentElement);
                         buyReferencePrices[key] = buyReference;
                     }
 

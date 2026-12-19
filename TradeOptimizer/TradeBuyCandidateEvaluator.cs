@@ -86,7 +86,7 @@ namespace TradeOptimizer
 
             bool cargoBlocked = !input.IsAnimalOrMount && input.EnforceCargoLimit && input.FreeCargo < input.ItemWeight;
             bool canMarginSwap = cargoBlocked
-                && input.Stance != TradingStance.MaxProfit
+                && input.Stance != TradingStance.Selective
                 && input.MarginSwappingEnabled
                 && input.SwapCandidateAvailable
                 && input.SwapFreedCargo >= input.ItemWeight - input.FreeCargo

@@ -9,6 +9,73 @@ namespace TradeOptimizer.Tests
 {
     public class TradeCandidatePolicyTests
     {
+        // Columns run from very cheap (+2) to very expensive (-2).
+        // H = hold, C = sell under cargo pressure, S = sell.
+        [Theory]
+        [InlineData(TradingStance.Selective, 2, "HHCSS")]
+        [InlineData(TradingStance.Balanced, 2, "HCSSS")]
+        [InlineData(TradingStance.Aggressive, 2, "CSSSS")]
+        [InlineData(TradingStance.Selective, 1, "HHHCS")]
+        [InlineData(TradingStance.Balanced, 1, "HHCSS")]
+        [InlineData(TradingStance.Aggressive, 1, "HCSSS")]
+        public void TownSaleMatrix(TradingStance stance, int profit, string expected)
+        {
+            for (int market = 2; market >= -2; market--)
+            {
+                char rule = expected[2 - market];
+                Assert.Equal(rule == 'S', VanillaSignals.AuthorizeSale(stance, profit, market, false));
+                Assert.Equal(rule != 'H', VanillaSignals.AuthorizeSale(stance, profit, market, true));
+                Assert.False(VanillaSignals.AuthorizeSale(stance, 0, market, true));
+                Assert.False(VanillaSignals.AuthorizeSale(stance, -1, market, true));
+            }
+        }
+
+        [Fact]
+        public void SelectiveRetainsTheSecondStanceSlot()
+        {
+            var settings = new Settings();
+            settings.TradingStanceDropdown.SelectedIndex = 1;
+            Assert.Equal(TradingStance.Selective, settings.Stance);
+            Assert.Equal("Selective", settings.TradingStanceDropdown.SelectedValue.ToString());
+        }
+
+        [Fact]
+        public void MarketRedIsIndependentOfOwnedRed()
+        {
+            int market = VanillaSignals.MarketBand(0, 0, 30);
+            Assert.Equal(-2, market);
+            Assert.False(VanillaSignals.AcceptBuy(market, TradingStance.Aggressive, false));
+            Assert.True(VanillaSignals.AuthorizeSale(TradingStance.Selective,
+                VanillaSignals.ProfitBand(100, 110), market, false));
+            Assert.False(VanillaSignals.AuthorizeSale(TradingStance.Aggressive,
+                VanillaSignals.ProfitBand(120, 110), market, true));
+            Assert.Equal(2, VanillaSignals.MarketBand(1, 20, 0));
+            Assert.Equal(0, VanillaSignals.MarketBand(0, 0, 0));
+            Assert.Equal(-1, VanillaSignals.MarketBand(-1, 0, 0));
+        }
+
+        [Fact]
+        public void AmitatysRoundingAndVisibleReferences()
+        {
+            Assert.Equal(1, VanillaSignals.ProfitBand(8.63f, 11));
+            Assert.Equal(2, VanillaSignals.ProfitBand(21.69f, 28));
+            Assert.Equal(100f, VanillaSignals.VisibleReference(75, 85, 0, 25, 0));
+            Assert.Equal(100f, VanillaSignals.VisibleReference(130, 145, -1, 0, 30));
+            Assert.Equal(100f, VanillaSignals.VisibleReference(89, 95, 1, 0, 0));
+            Assert.Equal(75f, VanillaSignals.VisibleReference(75, 85, 0, 0, 0));
+        }
+
+        [Fact]
+        public void HiddenDeviationCannotCreateAReversePurchase()
+        {
+            int? discount = TradeCandidatePolicy.DisplayedPercent(81, 919, 10, false);
+            int band = VanillaSignals.MarketBand(0, discount, 0);
+            Assert.Equal(TradeBlockReason.PriceThreshold, TradeCandidatePolicy.BuyPrice(85, 100,
+                TradingStance.Aggressive, false, 1, 100, band, null));
+            Assert.Equal(TradeBlockReason.None, TradeCandidatePolicy.BuyPrice(85, 100,
+                TradingStance.Aggressive, false, 1, 100, 1, null));
+        }
+
         [Fact]
         public void AmitatysClayRebuyBoundaryIncludesSaturationAfterSale()
         {
@@ -62,7 +129,7 @@ namespace TradeOptimizer.Tests
         {
             Assert.False(VanillaSignals.AcceptSale(TradingStance.Balanced, 100, 125));
             Assert.True(VanillaSignals.AcceptSale(TradingStance.Balanced, 100, 126));
-            Assert.True(VanillaSignals.AcceptSale(TradingStance.MaxProfit, 10.18f, 13));
+            Assert.True(VanillaSignals.AcceptSale(TradingStance.Selective, 10.18f, 13));
             Assert.True(VanillaSignals.AcceptSale(TradingStance.Balanced, 7.01f, 9));
             Assert.False(VanillaSignals.AcceptSale(TradingStance.Balanced, 7.01f, 8));
             Assert.True(VanillaSignals.AcceptSale(TradingStance.Aggressive, 7.01f, 8));
@@ -74,7 +141,7 @@ namespace TradeOptimizer.Tests
         [InlineData(TradingStance.Balanced, false, true)]
         [InlineData(TradingStance.Balanced, true, false)]
         [InlineData(TradingStance.Aggressive, true, true)]
-        [InlineData(TradingStance.MaxProfit, false, false)]
+        [InlineData(TradingStance.Selective, false, false)]
         public void VanillaBuysRequireGreenOrStrongGreen(TradingStance stance, bool nearLimit, bool green)
         {
             Assert.False(VanillaSignals.AcceptBuy(0, stance, nearLimit));

@@ -242,14 +242,14 @@ namespace TradeOptimizer
                 int? purchased = MarketPriceQueries.TryGetPurchaseHistory(stack, out int count, out _, TradingEngine.WriteLog)
                     ? count : (int?)null;
                 if (!TradeCandidatePolicy.CanConvert(purchased)) continue;
-                float reference = PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
+                float reference = vanilla?.Reference(element) ?? PricingService.GetReferencePrice(context.Logic, element, null, 0, false);
                 int price = context.Logic.GetItemPrice(element, true);
                 // Test the next unit against the full opening stack, before the
                 // conversion temporarily releases cargo or changes town demand.
                 float pressure = TradeCandidatePolicy.SaturationCost(settings.InventorySaturationResistance,
                     stack.Amount, item.Weight, capacity);
                 var reason = TradeCandidatePolicy.BuyPrice(price, reference, settings.Stance, nearLimit,
-                    settings.BuyPriceThresholdFactor, reference * settings.GoodBuyThreshold, vanilla?.Buy(element),
+                    settings.BuyPriceThresholdFactor, reference * settings.GoodBuyThreshold, vanilla?.Market(element),
                     vanilla == null ? signals.GetDiscount(element) : null, saturation: pressure);
                 if (reason != TradeBlockReason.None)
                 {
@@ -272,6 +272,19 @@ namespace TradeOptimizer
                 }
                 var quote = RoundTripQuote.Estimate(context, element, quantity, budget, valueLimit, limit);
                 if (quote == null) continue;
+                // Conversion restores the opening stock but creates a new
+                // purchase receipt. Veto an immediate sale at that same stock.
+                int offer = context.Logic.MarketData.GetPrice(element, context.Party, true, context.Logic.OtherParty);
+                float projected = (float)quote.Cost / quote.Quantity;
+                bool wouldSell = vanilla != null
+                    ? VanillaSignals.AuthorizeSale(settings.Stance, VanillaSignals.ProfitBand(projected, offer),
+                        vanilla.Market(element), nearLimit)
+                    : TradeCandidatePolicy.SellPrice(settings, true, offer, projected, null);
+                if (wouldSell)
+                {
+                    TradingEngine.WriteLog($"[Hold] {item.Name}: XP conversion would trigger a fresh sale at {offer}d");
+                    continue;
+                }
                 candidates.Add(quote);
             }
 

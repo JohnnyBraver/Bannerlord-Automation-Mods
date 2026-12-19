@@ -17,7 +17,7 @@ namespace TradeOptimizer
         public int? GetPremium(TradeMarketStack stack) => Get(stack.EquipmentElement, selling: true);
 
         public int? GetDiscount(EquipmentElement element, int? neutral = null) => Get(element, false, neutral);
-        public int? GetPremium(EquipmentElement element, int neutral) => Get(element, true, neutral);
+        public int? GetPremium(EquipmentElement element, int? neutral = null) => Get(element, true, neutral);
 
         private int? Get(EquipmentElement element, bool selling, int? neutral = null)
         {

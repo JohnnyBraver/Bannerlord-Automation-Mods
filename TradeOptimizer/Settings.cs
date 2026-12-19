@@ -15,7 +15,7 @@ namespace TradeOptimizer
     public enum TradingStance
     {
         Balanced,
-        MaxProfit,
+        Selective,
         Aggressive
     }
 
@@ -122,7 +122,7 @@ namespace TradeOptimizer
         private static readonly IReadOnlyList<TradingStanceOption> TradingStanceOptions = new List<TradingStanceOption>
         {
             new TradingStanceOption("Balanced", TradingStance.Balanced),
-            new TradingStanceOption("Max Profit", TradingStance.MaxProfit),
+            new TradingStanceOption("Selective", TradingStance.Selective),
             new TradingStanceOption("Aggressive", TradingStance.Aggressive)
         };
 
@@ -176,7 +176,7 @@ namespace TradeOptimizer
         public bool AutoDraftCaravanTrade { get; set; }
 
         [SettingPropertyDropdown("Trading Stance", RequireRestart = false,
-            HintText = "Vanilla Indicators uses strong green Tier 1 sales for Balanced and Max Profit. Aggressive also accepts green. Tier 2 buys require strong green for Max Profit and for Balanced near capacity. Max Profit never swaps.", Order = 0)]
+            HintText = "In towns, Selective waits for expensive markets or strong profits under cargo pressure. Balanced normally sells strong green and Aggressive accepts either green. A red market tooltip favors selling any green profit. Selective buys strong green only and never swaps.", Order = 0)]
         [SettingPropertyGroup("Trading Strategy", GroupOrder = 2)]
         public Dropdown<TradingStanceOption> TradingStanceDropdown { get; set; } =
             new Dropdown<TradingStanceOption>(TradingStanceOptions, 0);
@@ -223,7 +223,7 @@ namespace TradeOptimizer
 
         public bool VanillaIndicators => PricingPolicyDropdown.SelectedIndex == 0;
         public string SellRule(bool cost) => VanillaIndicators
-            ? (cost ? (Stance == TradingStance.Aggressive ? "green+" : "strong green") : "visible premium")
+            ? (cost ? "profit and market bands" : "visible premium")
             : SellPriceThresholdFactor.ToString("P1");
 
         [SettingPropertyDropdown("Information Access", RequireRestart = false,
@@ -281,7 +281,7 @@ namespace TradeOptimizer
 
         private float _cargoLimitThreshold = 0.75f;
         [SettingPropertyFloatingInteger("Cargo Selectivity Threshold", 0.10f, 0.90f, "#0.00", RequireRestart = false,
-            HintText = "Balanced restricts buys above this fullness. Balanced and Aggressive allow qualifying sales in cheap markets at or above this fullness. Default: 0.75.", Order = 0)]
+            HintText = "At this fullness Balanced requires stronger buys. With Vanilla Indicators, cargo pressure also allows earlier profitable town sales for all stances. Default: 0.75.", Order = 0)]
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public float CargoLimitThreshold
         {
@@ -304,7 +304,7 @@ namespace TradeOptimizer
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int ExpectedFutureSalePremiumPercent { get; set; } = 10;
 
-        public bool EnableMarginSwapping => Stance != TradingStance.MaxProfit && SwapOpportunityCostPercent > 0;
+        public bool EnableMarginSwapping => Stance != TradingStance.Selective && SwapOpportunityCostPercent > 0;
 
         [SettingPropertyDropdown("Untracked Goods", RequireRestart = false,
             HintText = "Profit uses ordinary sales. Convert to Trade XP sells and rebuys unreserved units of fully untracked stacks on automatic town entry when the buy signal and saturation check pass. Costs the spread. XP requires a later profitable sale. Liquidate sells fully untracked goods at any positive price. Without Tier 1 access all modes use Profit.", Order = 0)]
