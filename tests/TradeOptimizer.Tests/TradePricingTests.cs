@@ -11,10 +11,17 @@ namespace TradeOptimizer.Tests
         [InlineData(true, 54, 764, false)]
         [InlineData(true, 54, 765, true)]
         [InlineData(true, 55, 765, false)]
-        [InlineData(true, 55, 781, true)]
+        [InlineData(true, 55, 781, false)]
         public void AmitatysConversionRequiresBothReceipts(bool sale, int bought, int paid, bool expected)
         {
-            Assert.Equal(expected, RoundTripQuote.Confirmed(sale, 54, 765, bought, paid));
+            var item = new TaleWorlds.Core.EquipmentElement(new TaleWorlds.Core.ItemObject("clay"), null, null!, false);
+            var proposal = new SettlementAutomationCore.TradeProposal(new()
+            {
+                new SettlementAutomationCore.TradeAction(item, 54, SettlementAutomationCore.TradeActionType.Buy) { ExpectedGold = 765 }
+            });
+            Assert.Equal(expected, TradeOperation.Matches(proposal, sale,
+                System.Array.Empty<(TaleWorlds.Core.ItemRosterElement, int)>(),
+                new[] { (new TaleWorlds.Core.ItemRosterElement(item, bought), paid) }));
         }
 
         [Theory]
@@ -101,7 +108,25 @@ namespace TradeOptimizer.Tests
             var totals = new RoundTripTotals();
             Assert.True(totals.TryAdd(13, 16, 100, 3, 100, 16));
             Assert.False(totals.TryAdd(12, 15, 100, 3, 100, 16));
+            Assert.Contains("net cost 6d", totals.Rejection);
             Assert.Equal(1, totals.Quantity);
+        }
+
+        [Fact]
+        public void ConversionChecksTheWholeUnreservedStackAndReportsTheFailedLimit()
+        {
+            var totals = new RoundTripTotals();
+            for (int i = 0; i < 526 - 6; i++)
+                Assert.True(totals.TryAdd(25, 28, 13000, 1560, 14560, 28));
+            Assert.Equal(520, totals.Quantity);
+            Assert.Equal(1560, totals.Cost - totals.Revenue);
+            Assert.False(totals.TryAdd(25, 28, 13000, 2000, 16000, 28));
+            Assert.Contains("merchant", totals.Rejection);
+            Assert.False(totals.TryAdd(25, 28, 14000, 2000, 14560, 28));
+            Assert.Contains("value cap", totals.Rejection);
+            Assert.False(totals.TryAdd(25, 29, 14000, 2000, 16000, 28));
+            Assert.Contains("opening", totals.Rejection);
+            Assert.Equal(520, totals.Quantity);
         }
 
         [Fact]

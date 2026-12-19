@@ -22,7 +22,14 @@ namespace SettlementAutomationCore.Transactions
         public double Maximum { get; }
         public string Source { get; }
 
-        internal double GetVerifiedCap(float multiplier) => Minimum * (double)(decimal)multiplier;
+        internal double GetVerifiedCap(float multiplier)
+        {
+            // A neutral quote divided by 1.30 and multiplied back can land
+            // one floating-point step below the original whole-denar price.
+            double cap = Minimum * (double)(decimal)multiplier;
+            double nearest = Math.Round(cap);
+            return Math.Abs(cap - nearest) <= 1e-14 * Math.Abs(cap) ? nearest : cap;
+        }
 
         internal MarketPriceReference(double minimum, double maximum, string source)
         {

@@ -9,6 +9,77 @@ namespace TradeOptimizer.Tests
 {
     public class TradeCandidatePolicyTests
     {
+        private static TradePlanner.SwapCandidate Offer(string id, int quote, float expected, int count = 1, int available = 1)
+        {
+            var item = new ItemObject(id);
+            SetPrivateField(item, "<Weight>k__BackingField", 10f);
+            var stack = new TradeMarketStack(null!, default, default, item, id, 20, expected, expected);
+            return new TradePlanner.SwapCandidate(stack, (expected - quote) / 10, quote, expected, expected,
+                0, available, count, null);
+        }
+
+        [Fact]
+        public void SellerTraceSeparatesTrialAndActualStopsAndReportsUntrackedGrain()
+        {
+            var state = new TradeSimulationState(100, 100, 21078, 21083);
+            var lines = new System.Collections.Generic.List<string>();
+            var log = new TradePlanner.SwapSellerLog(state, lines.Add);
+            var grain = new TradeMarketStack(null!, default, default, new ItemObject("grain"), "grain",
+                224, 9, 9, purchased: 0);
+            log.Skip(grain, "WouldRebuy", 70, 146);
+            state.Cargo["grain"] = new CargoPosition(224, 0);
+            for (int i = 0; i < 146; i++) state.Sell("grain", 8);
+            log.Skip(grain, "WouldRebuy", 70, details: "nextBuy=10d");
+            log.Skip(grain, "WouldRebuy", 70);
+            Assert.Equal(2, lines.Count);
+            Assert.Contains("trialSales=146", lines[0]);
+            Assert.Contains("owned=78, openingLedger=0", lines[1]);
+            Assert.Contains("soldInDraft=146, trialSales=0, available=70", lines[1]);
+            Assert.Contains("nextBuy=10d", lines[1]);
+        }
+
+        [Fact]
+        public void SellerTraceDistinguishesSharedBudgetFromMerchantFunds()
+        {
+            var reasons = new System.Collections.Generic.List<string>();
+            var basket = TradePlanner.BuildSwapBasket(new() { Offer("grain", 7, 10), Offer("clay", 12, 16),
+                Offer("silk", 18, 23) }, 10, 30, 0, 20, 12, 10, 50, (_, _) => null,
+                (_, reason, _) => reasons.Add(reason));
+            Assert.Single(basket!.Sales);
+            Assert.Equal(new[] { "OpportunityCost", "BasketMerchantGold" }, reasons);
+        }
+
+        [Fact]
+        public void LinenSwapPrefersSeveralCheapUnitsAndStopsAtCombinedCostLimit()
+        {
+            // Synthetic sales against the actual Pen Cannoc linen gain.
+            var grain = Offer("grain", 7, 10, available: 3);
+            var clay = Offer("clay", 11, 15);
+            var silk = Offer("silk", 30, 43);
+            var basket = TradePlanner.BuildSwapBasket(new() { silk, grain, clay }, 10, 700,
+                0, 100, 34.413f, 10, 50, (sale, released) =>
+                    Offer("grain", sale.SellPrice - 1, 10, sale.Count + 1, sale.Available - 1));
+            Assert.NotNull(basket);
+            Assert.Equal(4, basket!.Sales.Count);
+            Assert.Equal(40f, basket.Weight);
+            Assert.Equal(29, basket.Revenue);
+            Assert.Equal(16f, basket.Cost);
+            Assert.DoesNotContain(silk, basket.Sales);
+        }
+
+        [Fact]
+        public void SwapNeedsEnoughWeightAndFundsAndCannotSpendTheGainTwice()
+        {
+            TradePlanner.SwapBasket? Try(int merchant, int shortfall, int percent) =>
+                TradePlanner.BuildSwapBasket(new() { Offer("grain", 7, 10), Offer("clay", 12, 15) },
+                    20, 20, shortfall, merchant, 12, 20, percent, (_, _) => null);
+            Assert.NotNull(Try(19, 19, 50));
+            Assert.Null(Try(18, 19, 50));
+            Assert.Null(Try(19, 20, 50));
+            Assert.Null(Try(19, 19, 49));
+            Assert.Null(Try(19, 19, 0));
+        }
+
         // Columns run from very cheap (+2) to very expensive (-2).
         // H = hold, C = sell under cargo pressure, S = sell.
         [Theory]

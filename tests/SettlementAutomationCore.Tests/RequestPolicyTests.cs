@@ -13,6 +13,81 @@ namespace SettlementAutomationCore.Tests
 {
     public class RequestPolicyTests
     {
+        [Fact]
+        public void PenCannocStagedExchangeRequiresOnlyTheNetSpend()
+        {
+            var actions = new List<TradeAction>();
+            void Add(string id, int quantity, int total, TradeActionType type) =>
+                actions.Add(new TradeAction(new EquipmentElement(new ItemObject(id), null, null!, false),
+                    quantity, type) { ExpectedGold = total });
+            Add("grain", 146, 1190, TradeActionType.Sell);
+            // Aggregate purchases to isolate the purse check.
+            Add("basket", 79, 7766, TradeActionType.Buy);
+            var proposal = new TradeProposal(actions) { RequireExactExchange = true };
+            Assert.True(SubModule.CanStageExchange(proposal, 6576, 0));
+            Assert.False(SubModule.CanStageExchange(proposal, 6575, 0));
+            actions.Add(actions[0]);
+            Assert.False(SubModule.CanStageExchange(proposal, 6576, 0));
+            actions.RemoveAt(2);
+            actions[0].ExpectedGold = null;
+            Assert.False(SubModule.CanStageExchange(proposal, 6576, 0));
+        }
+
+        [Fact]
+        public void PenCannocExactExchangeCanReplaceCargoButCannotIncreaseTheDeficit()
+        {
+            const float opening = -688.2f;
+            int MaxBuy(float freed) => SubModule.LimitCargoPurchase(100, opening + freed, 10,
+                SubModule.StagedRestoration(opening, opening + freed, 10, 100));
+            Assert.Equal(0, MaxBuy(0));
+            Assert.Equal(0, MaxBuy(9));
+            Assert.Equal(1, MaxBuy(10));
+            Assert.Equal(3, MaxBuy(30));
+            Assert.Equal(70, MaxBuy(700));
+            Assert.Equal(0, SubModule.LimitCargoPurchase(1, opening + 10, 10, 0));
+        }
+
+        [Theory]
+        [InlineData(-0.19f)]
+        [InlineData(0.24f)]
+        [InlineData(0.26f)]
+        [InlineData(0.30f)]
+        public void RoutineDoesNotReadHiddenNeutralDeviations(float deviation)
+        {
+            foreach (int quote in new[] { 51, 59, 89, 100, 191 })
+            {
+                var reference = PlayerMarketPricing.FromTooltip(quote, deviation)!;
+                Assert.True(reference.GetVerifiedCap(1.25f) < quote);
+                Assert.Equal((double)quote, reference.GetVerifiedCap(Settings.DefaultRoutinePriceLimitMultiplier));
+                Assert.Equal((double)quote, reference.GetVerifiedCap(1.30000007f));
+            }
+        }
+
+        [Fact]
+        public void OverweightStagedPurchaseCanRestoreOnlyReleasedCargo()
+        {
+            const int released = 526 - 6;
+            const float initial = -1250f;
+            float balance = initial + released * 10;
+            int restore = SubModule.StagedRestoration(initial, balance, 10, released);
+            Assert.Equal(520, SubModule.LimitCargoPurchase(520, balance, 10, restore));
+            Assert.Equal(520, SubModule.LimitCargoPurchase(521, balance, 10, restore));
+            Assert.Equal(395, SubModule.LimitCargoPurchase(520, balance, 10, 0));
+            Assert.Equal(0, SubModule.LimitCargoPurchase(1, balance - 520 * 10, 10, 0));
+        }
+
+        [Theory]
+        [InlineData(-120, -100, 2, 2)]
+        [InlineData(-120, -110, 2, 1)]
+        [InlineData(-120, -120, 2, 0)]
+        [InlineData(-120, 200, 0, 0)]
+        [InlineData(-120, 200, 2, 2)]
+        [InlineData(0, 200, 2, 0)]
+        public void RestorationUsesUnmatchedUnitsAndOpeningDeficit(float opening, float current, int sold, int expected)
+        {
+            Assert.Equal(expected, SubModule.StagedRestoration(opening, current, 10, sold));
+        }
+
         [Theory]
         [InlineData(1, 0, false, true)] // A staged rebuy has already restored the roster.
         [InlineData(0, 1, false, true)]

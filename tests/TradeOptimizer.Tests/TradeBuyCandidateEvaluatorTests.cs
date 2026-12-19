@@ -296,16 +296,35 @@ namespace TradeOptimizer.Tests
             Assert.True(decision.RequiresSwap);
         }
 
-        [Fact]
-        public void AggressiveCanAddToARebuyUntilTheVisitCap()
+        [Theory]
+        [InlineData(9, false)]
+        [InlineData(10, true)]
+        [InlineData(30, true)]
+        public void PenCannocSwapMayMaintainOrReduceOverload(float released, bool accepted)
         {
             var input = ViableInput();
             input.Stance = TradingStance.Aggressive;
-            input.PriorRebuyCount = 2;
+            input.MarginSwappingEnabled = input.SwapCandidateAvailable = true;
+            input.FreeCargo = -688.2f;
+            input.ItemWeight = 10;
+            input.SwapFreedCargo = released;
+            input.ProfitDensity = 3.44f;
+            input.SwapProfitDensity = 0.2f;
+            var decision = TradeBuyCandidateEvaluator.Evaluate(input);
+            Assert.Equal(accepted, decision.Accepted);
+            Assert.Equal(accepted, decision.RequiresSwap);
+        }
+
+        [Fact]
+        public void AggressiveCanAddUntilTheVisitCap()
+        {
+            var input = ViableInput();
+            input.Stance = TradingStance.Aggressive;
+            input.BoughtSoFar = 2;
             input.PurchaseLimitScope = BuyCapMode.PerVisit;
             input.MaxStackSizeToBuy = 3;
             Assert.True(TradeBuyCandidateEvaluator.Evaluate(input).Accepted);
-            input.BoughtSoFar = 1;
+            input.BoughtSoFar = 3;
             Assert.Equal(TradeBlockReason.StackCountCap, TradeBuyCandidateEvaluator.Evaluate(input).Reason);
         }
 

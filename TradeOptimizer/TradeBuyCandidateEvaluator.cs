@@ -6,7 +6,6 @@ namespace TradeOptimizer
     {
         public bool CategoryAllowed { get; set; } = true;
         public int InitialMerchantCount { get; set; }
-        public int PriorRebuyCount { get; set; }
         public int BoughtSoFar { get; set; }
         public bool IsAnimalOrMount { get; set; }
         public int AnimalsBoughtSoFar { get; set; }
@@ -89,13 +88,13 @@ namespace TradeOptimizer
                 && input.Stance != TradingStance.Selective
                 && input.MarginSwappingEnabled
                 && input.SwapCandidateAvailable
-                && input.SwapFreedCargo >= input.ItemWeight - input.FreeCargo
+                && input.SwapFreedCargo >= input.ItemWeight - Math.Max(0f, input.FreeCargo)
                 && input.SwapProfitDensity < input.ProfitDensity
                 && input.CurrentBalance + input.SwapSellPrice >= input.CurrentPrice;
 
             if (input.MaxStackSizeToBuy > 0)
             {
-                int countBasis = input.PurchaseLimitScope == BuyCapMode.PerVisit ? input.BoughtSoFar + input.PriorRebuyCount : input.CurrentlyOwned;
+                int countBasis = input.PurchaseLimitScope == BuyCapMode.PerVisit ? input.BoughtSoFar : input.CurrentlyOwned;
                 if (countBasis >= input.MaxStackSizeToBuy)
                 {
                     string scope = input.PurchaseLimitScope == BuyCapMode.PerVisit ? "visit" : "inventory";

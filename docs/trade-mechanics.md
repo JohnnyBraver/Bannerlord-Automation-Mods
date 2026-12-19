@@ -75,19 +75,73 @@ TradeSkillCampaignBehavior.RecordPurchases adds bought units and their paid tota
 
 For a completed trade sale of Q units for T denars, let K be min(Q, tracked count) and C the recorded average. RecordSales credits max(0, round(K × T / Q) − floor(K × C)) profit and consumes K tracked units. DefaultSkillLevelingManager.OnTradeProfitMade grants 0.5 base Trade XP per credited denar before learning effects. Higher transaction count alone earns nothing. A large mixed sale can dilute the profit credited to purchased units as prices fall.
 
-[TradeMarketSnapshot](../TradeOptimizer/TradePlanningModels.cs) reads exact quantity after Tier 1 as a bookkeeping convenience beyond the color signal. Unknown history and known zero must stay distinct. [TradePlanner](../TradeOptimizer/TradePlanner.cs) caps Preserve XP sales at the tracked portion of mixed stacks. Automatic trading can reassess after confirmation in the same visit. Manual and dry runs stop at the split. [TradeOptimizerProvider](../TradeOptimizer/TradeOptimizerProvider.cs) separately handles optional XP conversion for fully untracked goods in a qualifying town. A confirmed sale followed by repurchase creates a new purchase record at a cost. XP requires later profitable resale. Core provides transaction boundaries and reservations.
+### One operation per automatic visit
 
-Preserve XP is independent of the untracked goods dropdown and defaults on. Convert to Trade XP requires Tier 1 access and a successful purchase history lookup showing zero tracked units. Mixed stacks cannot convert. Aggressive never sells a tracked prefix just to repurchase it. That would pay the spread to replace an existing purchase record.
+[TradeMarketSnapshot](../TradeOptimizer/TradePlanningModels.cs) records physical quantities and full purchase history when Tier 1 access permits it. A failed lookup remains unknown. Only a successful lookup can establish zero tracked units. Consumption can leave more recorded purchases than owned units.
 
-The town must offer the item. Check the ordinary marginal buy signal, cargo selectivity and saturation using the full owned quantity before drafting a sale. The entire unreserved amount must fit both purses and purchase limits. Repurchase restores the original stock, so no additional purchase is required. The spread is a real cash cost. Trade XP requires a later profitable sale.
+1. [TradePlanner](../TradeOptimizer/TradePlanner.cs) simulates permanent trades on cloned rosters. It takes eligible sales first, then ranks purchases and builds swaps. A merchant funding purchase can accompany a sale. Every sale, including each unit of a swap, updates one cargo position. Its tracked prefix records actual marginal proceeds. Ordinary trades cannot reverse direction on the same stack.
+2. Purchases can restore the merchant's ability to pay. Retry only sales blocked by that purse, stopping on no progress or after eight passes. The ordinary buy loop shares its 1,000 iteration guard across passes. These are work limits in the optimizer. Core has no fixed transaction count for free trade.
+3. [TradeOptimizerProvider](../TradeOptimizer/TradeOptimizerProvider.cs) evaluates **Convert to Trade XP** on retained inventory. A mixed stack becomes eligible only after independent permanent sales exhaust its purchase ledger. Selling tracked goods just to convert them is never a goal. A swap can permanently give up untracked units. Only retained units can acquire a new cost basis.
+4. [TradeOperation](../TradeOptimizer/TradeOperation.cs) compiles quantities and gold into exact vanilla transfer histories. Core stages them before confirmation. The optimizer's continuation issues no additional orders. Simulation previews trades without submitting orders.
+
+For opening inventory O, ledger L, sellable quantity S and permanent sales P, the remaining ledger is max(0, L - P). The most that can convert is max(0, min(O, S) - P). Price that amount after P sales and before ordinary additions of this item. Saturation uses O - P. The town must have matching stock at that point. Skip conversions sharing demand with other planned trades. Select at most one conversion per category.
+
+Rank conversions by spread per unit using cash left after ordinary trades. The merchant must fund the temporary sale before receiving the repurchase or any deferred purchases. Combined purchases must fit unit and value limits. Check the final bid against the combined new average to veto an immediate resale. No additional purchase is required. XP still requires a later profitable sale.
+
+| Situation | Transfer histories |
+| --- | --- |
+| Permanent sales, purchases and swaps, including partial tracked sales | One net exchange |
+| Preserve XP enabled and cheaper units would dilute the tracked average | Tracked prefix, then remaining exchange |
+| Conversion | Permanent disposal and temporary sale together, then repurchase plus extra buys of that item |
+| Independent split and conversion | Share two histories if the merchant can fund both early sales, otherwise use three |
+| One item needs both a protected prefix and conversion | Tracked sale, untracked sale, then repurchase |
+
+Preserve XP defaults on. A mixed stack alone does not require an extra confirmation. Compare the tracked average with the entire sale including temporary units. Manual drafts have only one history and stop at the protected boundary.
+
+[Core](../SettlementAutomationCore/FreeTrade.cs) checks transfer histories, stock, reservations, quotes, purses and capacity. Linked exchanges settle against the net amount of that history. A later history cannot fund an earlier one. If staging fails, reset the draft and retry the physical plan without conversions when available. Rejection of the sequence allows the ordinary single-draft analyzer to run. Already confirmed histories cannot be rolled back if a later confirmation fails. Log interruption and require exact receipts in order before reporting success.
 
 Manual settlement drafts use current Core reservations on the live roster, including Party Manager food targets. Caravan drafts use locks alone and skip negative profit rows. A pending manual sale blocks a buy of the same item. Once a draft is cleared the item is eligible again. Use Maximum Units per Item with Total Inventory scope to limit repeated purchases across towns. Aggressive accepts even a small positive projected margin on a qualifying buy.
 
+### Live campaign results, 2026-12-19
+
+**Confirmed food consumption.** The player confirmed that troops ate one grain between Dunglanys and Aster. Physical grain fell from 266 to 265 while the purchase ledger stayed at 258 units at 7d each. The untracked remainder fell from eight to seven. For a mixed stack this has the same accounting effect as consuming untracked food first. The test establishes how the counts changed. It does not establish that the game selects individual units by origin.
+
+The same campaign confirmed both legs of two conversions and the subsequent profitable sales. Match the dated entries in `TradeOptimizer_Log.txt` with the receipts in `SettlementAutomationCore_Log.txt`. Each conversion left eight reserved units untouched.
+
+| Event | Owned | Ledger | Untracked | Recorded average |
+|---|---:|---:|---:|---:|
+| Meat before conversion at Marunath, 08:18:15 | 526 | 0 | 526 | — |
+| Meat at Ebereth, 08:21:26 | 526 | 518 | 8 | 20.74d |
+| Meat after selling 67 for 1,916d at Dunglanys, 08:21:52 | 459 | 451 | 8 | 20.74d |
+| Grain before conversion at Dunglanys, 08:21:52 | 266 | 0 | 266 | — |
+| Grain at Aster after consumption, 08:24:32 | 265 | 258 | 7 | 7.00d |
+| Grain after selling 257 for 2,395d at Car Banseth, 08:24:58 | 8 | 1 | 7 | 7.00d |
+
+Marunath bought 518 slaughtered meat for 9,290d and sold it back for 10,743d, costing the player 1,453d. Dunglanys bought 258 grain for 1,526d and sold it back for 1,806d, costing 280d. In both cases the next settlement confirmed the purchase quantity and average. Later sales reduced the ledger by exactly the quantity sold and preserved the average. The grain sale left one tracked unit alongside seven untracked units because the reserve protected eight total. The logs did not measure XP awarded.
+
+#### Loot covered by an existing purchase record
+
+The player reported looting cheese after leaving Car Banseth. The logs show a net gain of two units by Druimmor, with no recorded cheese purchase, sale or XP conversion. Party Manager reserved eight throughout.
+
+| Settlement and time | Owned | Ledger | Untracked | Average cost | Above reserve |
+|---|---:|---:|---:|---:|---:|
+| Car Banseth, 08:24:58 | 8 | 33 | 0 | 32.56d | 0 |
+| Druimmor, 08:36:16 | 10 | 33 | 0 | 32.56d | 2 |
+| Car Banseth, 08:36:35 | 9 | 33 | 0 | 32.56d | 1 |
+
+The existing record covered both additional units. Trade Optimizer counted all ten as tracked and evaluated the surplus against the unchanged 32.56d average. The ledger still exceeded physical stock by 24 units on return. The logs do not establish why one cheese disappeared on the way back.
+
+This confirms that zero untracked units can include loot. Aster also showed eight beer owned against 126 recorded purchases, but only the cheese test followed a reported loot gain. Druimmor offered 17d and Car Banseth offered 28d, so the optimizer held the cheese at both stops. Profit credit and XP from selling loot covered by an existing record remain unverified.
+
 ### Conversion receipts
 
-Regression case from Amitatys: sell 54 clay for 640d and repurchase 54 for 765d without any other sale. Both staged inventories share rosters, so the final roster can match the initial one before the first confirmation. Core must check each batch's own transfer history before treating it as empty. Expect two confirmations, a net cost of 125d and 54 newly tracked units for a fully untracked stack. The sale callback checks item, quantity and total. The final purchase receipt can include further purchases after the exact staged repurchase. A purchase receipt alone cannot establish success.
+Starting over the usable cargo limit does not prevent a cargo-neutral conversion. Core uses the same provider's earlier exact sales minus repurchases of the same equipment element. Restoration is bounded by the weight released since opening. The larger of ordinary headroom and this allowance applies to the staged buy. Ordinary purchases continue to see the actual remaining balance. Animal slots, reservations and gold limits are unchanged.
 
-[RoundTripQuote](../TradeOptimizer/RoundTripQuote.cs) prices each sale and the corresponding repurchase in reverse stock order. The continuation excludes repurchases from sales and swaps, counts them against caps and permits additional ordinary buys.
+The automated overweight test uses 526 meat with six reserved, allowing 520 to sell and repurchase. A 521st unit needs ordinary capacity. The live Marunath conversion above had eight reserved and 94.8 free cargo, so it did not exercise the overweight exception. The purchase signal, saturation, full quote and immediate resale check still apply. Look for `[XP conversion skipped]` for the reason or `[XP conversion planned]` for the proposed amounts. If staging fails, check Core for a rejected transfer. Only count a conversion after the sale receipt and final `[XP conversion]` message.
+
+Regression case from Amitatys: sell 54 clay for 640d and repurchase 54 for 765d without any other sale. Both staged inventories share rosters, so the final roster can match the initial one before the first confirmation. Core must check each batch's own transfer history before treating it as empty. Expect two confirmations, a net cost of 125d and 54 newly tracked units for a fully untracked stack. Both callbacks check equipment, quantity and total. A combined purchase must exactly match the compiled amount, including any extra units.
+
+[RoundTripQuote](../TradeOptimizer/RoundTripQuote.cs) prices each sale and corresponding repurchase in reverse stock order. [Receipt regressions](../tests/TradeOptimizer.Tests/TradeOperationTests.cs) use logged transactions from December 18 and 19. At Amitatys, ten sales totaling 127 units and 9,424d fit one history because none crossed the tracked boundary. The Pen Cannoc fixture uses all nine swap evaluations and derives direct buys by subtraction from the Core summary. The meat and grain fixtures check conversion totals and later ledger depletion. These tests replay recorded decisions and totals. The logs omit complete demand curves and individual unit prices, so the fixtures distribute totals only within a single ledger segment. Separate hypothetical cases exercise boundary crossings.
 
 ## Stances and settings
 
@@ -128,9 +182,21 @@ Purchase Limit Scope applies to both Maximum Units per Item and Maximum Value pe
 
 For each additional unit, require estimated resale margin above `resistance × min(1, owned × unit weight / usable capacity) × unit weight / 10`. The default is 10 denars. Zero disables it. Use current holdings including drafted transfers and reserved cargo. Animals and mounts use separate limits. At 30,000 usable capacity, 300 units weighing 10 each require more than 1d profit on the next unit.
 
-Subtract this amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks saturation before the first sale. Any additional purchases face the normal check. Reports retain actual prices.
+Subtract this amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks saturation after permanent sales and before the temporary sale. Any additional purchases face the normal check. Reports retain actual prices.
 
 ### Cargo swap valuation
+
+Read `[Swap seller skipped]` alongside `[Swap Evaluation]`. The first example for each stack and reason is logged separately for the current draft and hypothetical additional sales. `owned` includes draft transfers, `openingLedger` is the purchase record before this pass, and `trialSales` counts extra units considered only in a preview. `WouldRebuy` includes the next buy quote, signal and saturation. Check Core receipts before counting sales.
+
+At Pen Cannoc on 2026-12-19 at 09:20:53, 146 of 224 untracked Grain sold for 1,190d in swaps. Conversion failed the buy threshold both before the swaps and on reentry with 78 Grain. The original log cannot establish the exact seller veto at 78. The planner now evaluates the 70 unreserved units remaining after swaps. The reentry quote was 10d against an 8d estimate, so this case still offers no conversion. Selling those units frees cargo but earns no purchase-ledger profit on them.
+
+When a qualifying unit will not fit, Balanced and Aggressive can exchange several units from one or more stacks for it. A party already above the usable limit can replace equal weight. Only the weight of the new purchase needs covering in that case. Ordinary purchases cannot deepen the deficit.
+
+The planner takes the lowest remaining profit per weight first and requotes each subsequent unit against simulated stock. It prefers to release additional cargo toward the Cargo Selectivity Threshold while the entire group fits the same opportunity-cost budget. Each seller must improve profit density, respect reserves and pass the reversal check. The merchant must afford the sales and player funds after sales must cover the buy. Sale proceeds alone need not fund it. This greedy search considers one stack per category and excludes the purchase category to avoid changing its quote. It can miss combinations. A valid single-unit swap can still qualify when a larger group fails.
+
+For example, at Pen Cannoc a 136d Linen purchase had about 34.41d estimated gain after saturation. At 50% the **whole** sale group may give up at most 17.21d. Four hypothetical sales giving up 16d in total can release 40 weight for 10 incoming. This example does not establish that the live inventory had four eligible units.
+
+Automatic cargo swaps use Core's exact exchange path. Core stages sales first, checks the remaining weight allowance after each purchase and undoes the exchange if quantities, gold or limits fail. This allowance ends with that exchange. The same-element requirement for staged XP conversions remains separate.
 
 Expected Future Sale Premium defaults to 10% and ranges from 0 to 50%. A 100d market reference gives an expected sale of 110d. Selling for 105d gives up 5d. The cost must fit the Swap Opportunity Cost percentage of the replacement profit after saturation and leave a positive gain. The premium applies only to cargo swaps.
 

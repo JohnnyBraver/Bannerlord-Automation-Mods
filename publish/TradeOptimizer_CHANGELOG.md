@@ -6,11 +6,17 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 
 ### Fixed
 
+- **Convert to Trade XP** can now sell and repurchase the unreserved portion of a fully untracked stack while over the cargo limit. Ordinary purchases still need space. The log distinguishes skipped, planned and confirmed conversions.
+
 - Ordinary town trades now stop before the next unit would qualify for an immediate reverse trade on reentry. Look for `[Hold]` in the log to compare both prices.
 
 - Convert to Trade XP reports success only after Core confirms both the quoted sale and the repurchase. The log records the sale separately and flags incomplete exchanges.
 
 ### Changed
+
+- Automatic trade now plans sales, purchases and swaps together before deciding which retained goods to convert. Purchases can fund another attempt at sales blocked by merchant gold. The optimizer combines compatible trades and checks each confirmation against the plan.
+
+- Balanced and Aggressive can sell multiple low-margin units to buy one higher-margin item. The combined opportunity cost must fit a single budget. Exchanges can maintain or reduce an existing cargo overload. Automatic swaps require Core to confirm the full exchange.
 
 - **Expected Future Sale Premium** defaults to 10% for cargo swaps. Set it to 0 to use the market reference alone. The log includes planned swaps and sample rejected candidates with their inventory, price, saturation and opportunity cost calculations.
 
@@ -27,14 +33,14 @@ Requires Settlement Automation Core v0.7.1 or newer for purchase history and mul
 - **Cargo Selectivity Threshold** governs Balanced pricing near capacity. Ordinary buys, sale conflicts and XP conversion share the same marginal price checks.
 - **Balanced trading** can sell cargo to make room for a better buy. The new Swap Opportunity Cost slider replaces the toggle and defaults to 50%. A purchase with 20d of expected profit can give up at most 10d by selling early. Set it to 0 to disable swaps. Selective never forces a swap.
 - **Preserve XP** is now a separate switch, enabled by default. Its old dropdown position selects Convert to Trade XP. Existing Profit and Liquidate choices remain in place. Buying a few matching units cannot make the rest of a stack eligible for Trade XP.
-- With either first Trade perk, Preserve XP can sell purchased units from a mixed stack separately, then reassess the remainder during the same automatic visit. Manual trading and dry runs stop at the purchased quantity. Before Tier 1, all loot modes use Profit rules.
+- With either first Trade perk, Preserve XP can sell purchased units from a mixed stack separately when selling cheaper units would lower the tracked average. Manual drafts stop at the purchased quantity. Before Tier 1, all loot modes use Profit rules.
 
 ### Added
 
 - Manual settlement drafts respect current Core reservations and the surplus food policy. Caravan drafts skip negative profit rows and log displayed and executable prices for each commodity.
 - **Draft on Caravan Trade Screen** optionally prepares an exchange when you choose to trade in caravan dialogue. Default off. You review and confirm the draft. Manual Auto clicks, skipped runs and draft results appear in the Trade Optimizer log.
-- **Convert to Trade XP** replaces Price Crush in the same dropdown slot. Automatic town trade can sell and rebuy unreserved goods only with Tier 1 access and a fully untracked stack. The opening buy must qualify after saturation. Additional purchases are optional. Conversion spends the spread and requires a later profitable sale for XP.
-- **Aggressive** keeps its regular buy limit near capacity and accepts qualifying profitable sales. Tracked and mixed stacks are excluded from conversion in every stance.
+- **Convert to Trade XP** replaces Price Crush in the same dropdown slot. Automatic town trade can sell and rebuy unreserved goods only with Tier 1 access and a fully untracked remainder. The buy must qualify after permanent sales and saturation. Additional purchases are optional. Conversion spends the spread and requires a later profitable sale for XP.
+- **Aggressive** keeps its regular buy limit near capacity and accepts qualifying profitable sales. Conversion never repurchases tracked units.
 - **Rumor Weight** defaults to 25%. Before Tier 2, Vanilla Progression can rank eligible buys using visible resale rumors. Set 0% to ignore them or 100% for rumor-only ranking estimates where available. Purchase costs and eligibility stay unchanged.
 - **Sell Surplus Food** is optional in Balanced and Aggressive with Tier 1. Its relaxed threshold defaults to market price above 100 units per food type. Preserve XP can sell the purchased portion of mixed food at break-even or better. Core reservations still apply.
 - Reports show confirmed swaps, split sales and XP conversion costs. Inventory logs distinguish tracked purchases from untracked stock, which can include loot, gifts and production.
