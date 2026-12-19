@@ -299,8 +299,13 @@ namespace TradeOptimizer
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int InventorySaturationResistance { get; set; } = 10;
 
+        [SettingPropertyInteger("Market Saturation Resistance (%)", 0, 100, RequireRestart = false,
+            HintText = "At towns, simulate selling all unreserved units. At 100%, a 25% bid drop adds 25% of the resale reference to the margin required for another unit. Adds to inventory resistance. 0 disables this check. Applies to all stances.", Order = 3)]
+        [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
+        public int MarketSaturationPercent { get; set; } = 100;
+
         [SettingPropertyInteger("Expected Future Sale Premium (%)", 0, 50, RequireRestart = false,
-            HintText = "Cargo swaps only. At 10%, holding a good with a 100d market reference is valued at 110d. Selling it for 105d gives up 5d. 0 uses the market reference. Ordinary sale thresholds are unchanged.", Order = 3)]
+            HintText = "Cargo swaps only. At 10%, holding a good with a 100d market reference is valued at 110d. Selling it for 105d gives up 5d. 0 uses the market reference. Ordinary sale thresholds are unchanged.", Order = 4)]
         [SettingPropertyGroup("Cargo and Swaps", GroupOrder = 4)]
         public int ExpectedFutureSalePremiumPercent { get; set; } = 10;
 

@@ -60,6 +60,8 @@ After loading a campaign, run `settlement_automation.export_settlements` in the 
 
 The snapshot includes vanilla and Core unit quotes, stock, player-visible item price references, and Core's per-item cap checks. A cap check is a price-only result. It does not simulate request matching, category-wide caps, quantities, or transactions. The snapshot also records projects and their queue, recruitment slots and existing mercenaries, garrisons and prisons, and the player party's resources and rosters. Full-map market inputs are diagnostic data. The command only reads the loaded campaign and does not run providers or commit transfers.
 
+Town records include `prosperity` at export time. Match their `id` to `town` in the Trade Optimizer `[Market]` log line, which rounds prosperity to a whole number. Older exports omit this field.
+
 ## Spend Mode Settings
 
 Mods expose spend-mode settings only for the item requests they submit. Priorities remain code-owned tie-breakers.

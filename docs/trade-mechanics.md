@@ -182,9 +182,15 @@ Purchase Limit Scope applies to both Maximum Units per Item and Maximum Value pe
 
 ### Inventory Saturation Resistance
 
+All three stances add two independent costs. Inventory Saturation Resistance prices cargo space. Market Saturation Resistance prices the difficulty of unloading more stock. Both affect the margin required after an item qualifies under the stance's usual signals.
+
 For each additional unit, require estimated resale margin above `resistance × min(1, owned × unit weight / usable capacity) × unit weight / 10`. The default is 10 denars. Zero disables it. Use current holdings including drafted transfers and reserved cargo. Animals and mounts use separate limits. At 30,000 usable capacity, 300 units weighing 10 each require more than 1d profit on the next unit.
 
-Subtract this amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks saturation after permanent sales and before the temporary sale. Any additional purchases face the normal check. Reports retain actual prices.
+### Market Saturation Resistance
+
+The default of 100% uses the full dump from the [benchmark](trade-saturation-experiment.md). At towns, preview selling every unreserved unit of that item against the opening market. Update the quantity as the draft changes. A drop from 30d to 15d adds 16d to the required margin at a 32d reference, or 8d at 50% resistance. Zero restores cargo-only behavior. Villages and caravans keep cargo resistance alone. The reverse purchase check uses the projected post-sale market to represent a fresh visit.
+
+Subtract the combined amount from ordinary purchase ranking, including rumor ranking, and from the gain available to fund a cargo swap. For merchant funding, include it in the combined cost test. When choosing cargo to release, reduce the holding score by the pressure on the last unit. The monetary opportunity cost is the positive difference between expected future sale and the current quote. Resistance cannot authorize an ordinary sale. XP conversion checks only cargo saturation after permanent sales and before the temporary sale because it restores the same quantity. Any additional purchases face both checks. Reports retain actual prices.
 
 ### Cargo swap valuation
 

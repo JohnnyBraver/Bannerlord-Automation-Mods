@@ -9,6 +9,26 @@ namespace TradeOptimizer.Tests
 {
     public class TradeCandidatePolicyTests
     {
+        [Theory]
+        [InlineData(30, 15, 100, 16)]
+        [InlineData(30, 15, 50, 8)]
+        [InlineData(30, 15, 0, 0)]
+        [InlineData(30, 30, 100, 0)]
+        [InlineData(30, 31, 100, 0)]
+        [InlineData(0, 0, 100, 0)]
+        public void MarketResistanceUsesRelativeBidDrop(int bid, int end, int percent, int expected)
+        {
+            Assert.Equal((float)expected, MarketSaturation.Penalty(32, bid, end, percent));
+        }
+
+        [Fact]
+        public void DumpFollowsDraftHoldingsAboveFixedReserve()
+        {
+            Assert.Equal(348, MarketSaturation.Surplus(356, 8));
+            Assert.Equal(0, MarketSaturation.Surplus(7, 8));
+            Assert.Equal(1, MarketSaturation.Surplus(9, 8));
+        }
+
         private static TradePlanner.SwapCandidate Offer(string id, int quote, float expected, int count = 1, int available = 1)
         {
             var item = new ItemObject(id);

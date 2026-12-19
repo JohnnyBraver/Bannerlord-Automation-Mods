@@ -4,6 +4,9 @@
 
 Requires Settlement Automation Core v0.7.1 or newer for purchase history and multi-transaction trading.
 
+- **Market Saturation Resistance** adds the simulated percentage drop in a town's bid after selling your unreserved stack to the margin required for another unit, scaled by the resale reference. All stances default to 100%. Set it to 0 for cargo resistance alone. Converting existing goods to Trade XP keeps the cargo check alone.
+- Town planning logs include the settlement ID and prosperity.
+
 ### Fixed
 
 - **Convert to Trade XP** can now sell and repurchase the unreserved portion of a fully untracked stack while over the cargo limit. Ordinary purchases still need space. The log distinguishes skipped, planned and confirmed conversions.

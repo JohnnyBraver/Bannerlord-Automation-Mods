@@ -115,6 +115,7 @@ namespace SettlementAutomationCore.Diagnostics
                 id = settlement.StringId,
                 name = settlement.Name.ToString(),
                 type = settlement.IsVillage ? "village" : settlement.IsCastle ? "castle" : "town",
+                prosperity = settlement.IsTown ? town?.Prosperity : null,
                 tradeBoundTownId = settlement.Village?.TradeBound?.StringId,
                 ownerClanId = settlement.OwnerClan?.StringId,
                 playerOwned = settlement.OwnerClan == Clan.PlayerClan,

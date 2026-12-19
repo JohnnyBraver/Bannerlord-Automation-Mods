@@ -25,6 +25,11 @@ namespace TradeOptimizer
             var logic = vm.GetInventoryLogic();
             string otherPartyName = logic?.OtherParty?.Name?.ToString() ?? "Unknown";
             TradingEngine.WriteLog($"=== Optimization Run started for: {otherPartyName} (Version: {SubModule.Version}, Simulation Mode: {settings.SimulationMode}) ===");
+            if (request.TownPrices != null)
+            {
+                var settlement = request.TradeContext.Settlement;
+                TradingEngine.WriteLog($"[Market] town={settlement.StringId} prosperity={settlement.Town.Prosperity:F0}");
+            }
 
             float startWeight = MobileParty.MainParty != null
                 ? SettlementAutomationCore.Helpers.InventoryHelper.GetRosterWeight(MobileParty.MainParty.ItemRoster)
@@ -43,6 +48,9 @@ namespace TradeOptimizer
                     localExcludedItems.Add(TradingEngine.GetTradeIdentityKey(fill.Item1.EquipmentElement));
             var snapshot = TradeMarketSnapshot.Capture(vm, logic, request.TownSignals);
             var plan = new TradePlan(state);
+            if (settings.MarketSaturationPercent > 0 && request.TownPrices != null)
+                state.MarketPressure = new MarketSaturation(request.TradeContext, snapshot, settings.MarketSaturationPercent);
+            TradingEngine.WriteLog($"[Saturation] cargo={settings.InventorySaturationResistance}d, market={(state.MarketPressure == null ? 0 : settings.MarketSaturationPercent)}%");
             foreach (var stack in snapshot.PlayerStacks)
                 plan.Cargo[stack.IdentityKey] = new CargoPosition(stack.InitialCount,
                     stack.Purchased.HasValue ? stack.LedgerCount : (int?)null);
@@ -1172,7 +1180,7 @@ namespace TradeOptimizer
             float reference = request.Signals?.Reference(element, preview: next) ?? stack.BuyReferencePrice;
             int? band = request.Signals?.Market(element, preview: next);
             int? discount = request.Signals == null ? town.GetDiscount(element, next.GetPrice(element, null!, false, null!)) : null;
-            float saturation = Saturation(settings, state, stack, remaining);
+            float saturation = Saturation(settings, state, stack, remaining, next, reference);
             bool accepted = TradeCandidatePolicy.BuyPrice(buy, reference, settings.Stance, nearLimit,
                 settings.BuyPriceThresholdFactor, reference * settings.GoodBuyThreshold, band, discount,
                 saturation: saturation) == TradeBlockReason.None;
@@ -1220,9 +1228,14 @@ namespace TradeOptimizer
         internal static float ProjectedCost(int ledgerCount, float average, int draftCount, int draftGold, int nextPrice) =>
             (ledgerCount * average + (draftGold + nextPrice)) / (ledgerCount + draftCount + 1);
 
-        private static float Saturation(Settings settings, TradeSimulationState state, TradeMarketStack stack, int owned) =>
-            IsAnimalOrMount(stack.Item) ? 0f : TradeCandidatePolicy.SaturationCost(
+        private static float Saturation(Settings settings, TradeSimulationState state, TradeMarketStack stack, int owned,
+            SimulatedTownMarketData? reverse = null, float? reference = null)
+        {
+            if (IsAnimalOrMount(stack.Item)) return 0f;
+            float cargo = TradeCandidatePolicy.SaturationCost(
                 settings.InventorySaturationResistance, owned, stack.Weight, state.UsableCapacity);
+            return cargo + (state.MarketPressure?.Cost(stack, owned, reverse, reference) ?? 0f);
+        }
 
         private static bool IsAnimalOrMount(ItemObject item)
         {
