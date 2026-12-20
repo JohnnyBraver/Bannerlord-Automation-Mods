@@ -8,6 +8,7 @@ SandBox map. No game process is needed during replay.
 
 ```powershell
 python scripts/trade-benchmark/walk.py $snapshot --map $settlementsXml --runs 100 --stops 10 --seed 42 --out .tmp/walk
+python scripts/trade-benchmark/walk.py $snapshot --map $settlementsXml --empty-start 50000 1000000 --inventory-cost 10 --runs 100 --stops 30 --seed 42 --sweep --out .tmp/empty30
 python -B scripts/trade-benchmark/test_walk.py
 ```
 
@@ -42,7 +43,12 @@ cash and remaining cargo limit actual transactions. Starting overload is allowed
 No perks beyond what opening quotes reflect, XP, ledger, swaps, conversion,
 rumors, party changes, animal trading, travel costs or replenishment are modeled.
 
-Cargo resistance is 10 throughout. Alternatives add one penalty to cargo.
+Use `--empty-start CAPACITY GOLD` to clear all starting cargo while retaining the
+save's market quotes. `realized_resales` tracks proceeds minus moving average
+purchase cost on goods bought and resold during the route. Opening goods sell
+first above the food reserve and contribute no realized profit to this column.
+
+Cargo resistance defaults to 10. Alternatives add one penalty to cargo.
 Value charges 10% of reference per 5,000d of surplus base value, capped at 100%.
 Dump charges reference times the fractional decline after selling all surplus
 into the current draft market. Dump and depth use the current reference and quote bids at the current stock delta and that delta plus surplus. Depth fits this decline to a hypothetical 10% premium
