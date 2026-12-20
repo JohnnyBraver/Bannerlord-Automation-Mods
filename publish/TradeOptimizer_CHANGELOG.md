@@ -1,6 +1,6 @@
 # Changelog - Trade Optimizer
 
-## [v1.0.0] - Unreleased
+## [v1.0.0] - 2026-12-20
 
 Compared with the published tag `TradeOptimizer-v0.7.0`. The minimum Settlement Automation Core version rises from **0.7.0 to 0.7.1** for purchase history, market previews and staged exchanges.
 

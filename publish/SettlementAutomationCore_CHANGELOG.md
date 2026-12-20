@@ -1,34 +1,13 @@
 # Changelog - Settlement Automation Core
 
-## [v0.7.1] - Unreleased
+## [v0.7.1] - 2026-12-20
 
 Required by Trade Optimizer v1.0.0. The existing single-transaction provider interface remains available.
 
-- Settlement exports now include town prosperity.
-
-### Fixed
-
-- Fixed a bug that could make Core report both Trade perks as missing after loading another save in the same game session. Core now checks perks against the active campaign.
-
-### Changed
-
-- Staged exact exchanges now check net spending within each transaction. Every order must fill at its quoted total and both parties must be able to settle before the next transaction.
-
-- Routine requests now default to 1.30 so a neutral town tooltip alone can verify the opening single-item quote. Existing saved limits are preserved.
-
-### Fixed
-
-- Exact exchanges can replace cargo with different goods while over the usable limit, provided the exchange does not increase the overload. Ordinary purchases still respect reserved capacity.
-- Whole-denar price caps now accept equality even when floating-point rounding puts the cap just below the quote. The Routine tooltip explains the neutral price band.
-
-- When a party starts over its cargo limit, a staged trade can restore matching cargo sold by the same provider in an earlier batch. The allowance cannot increase the opening overload or carry into ordinary purchases.
-
-- Providers can preview a town stock change on an isolated market to check fresh quotes without changing the draft.
-
-- Core now settles each staged exchange with recorded transfers even when a later exchange has already restored the original inventory. This prevents a sale from losing its gold and trade history during a repurchase.
-
 ### Added
 
+- Settlement exports now include town prosperity.
+- Providers can preview a town stock change on an isolated market to check fresh quotes without changing the draft.
 - Simulated town markets expose the category price factor after draft transfers for perk-based merchant comparisons.
 - Manual trade planners can request sellable quantities for the open draft. Core applies locks and current settlement reservations without carrying settlement targets into caravan trades.
 - Free trade providers can request an exact exchange with linked sales and purchases. Core checks both parties' net gold limits and reverses the draft if the quantities or prices change. Manual caravan trade contexts use the active trader's funds.
@@ -36,8 +15,18 @@ Required by Trade Optimizer v1.0.0. The existing single-transaction provider int
 - Providers can supply a fallback sequence for failed staging and callbacks for confirmed transfers or interrupted sequences.
 - Purchase history queries return the recorded quantity and average cost. The query distinguishes an unavailable ledger from an item with no purchases.
 
+### Changed
+
+- Staged exact exchanges now check net spending within each transaction. Every order must fill at its quoted total and both parties must be able to settle before the next transaction.
+- Routine requests now default to 1.30 so a neutral town tooltip alone can verify the opening single-item quote. Existing saved limits are preserved.
+
 ### Fixed
 
+- Fixed a bug that could make Core report both Trade perks as missing after loading another save in the same game session. Core now checks perks against the active campaign.
+- Exact exchanges can replace cargo with different goods while over the usable limit, provided the exchange does not increase the overload. Ordinary purchases still respect reserved capacity.
+- Whole-denar price caps now accept equality even when floating-point rounding puts the cap just below the quote. The Routine tooltip explains the neutral price band.
+- When a party starts over its cargo limit, a staged trade can restore matching cargo sold by the same provider in an earlier batch. The allowance cannot increase the opening overload or carry into ordinary purchases.
+- Core now settles each staged exchange with recorded transfers even when a later exchange has already restored the original inventory. This prevents a sale from losing its gold and trade history during a repurchase.
 - **Settlement access:** Check vanilla's Trade and Recruit Troops actions independently before running market or recruitment automation in towns and villages.
 - **Food reserves:** Apply general food targets across the whole inventory after accounting for variety targets and locked supplies, so excess food is available to sell.
 - **Town trade simulation:** Update simulated town stock after each transfer so that price and profit estimates reflect the planned quantity without modifying the live market.
