@@ -1,8 +1,61 @@
 # Inventory saturation experiments and field observations
 
-December 2026 · Trade Optimizer 0.8.0 development · Core 0.7.1 · Native v1.5.7
+December 2026 · Trade Optimizer 0.8.0 development through 1.0.0 playtesting · Core 0.7.1 · Native v1.5.7
 
-## Findings for the next design pass
+## Why pass up Jewelry at 40% off?
+
+During Trade Optimizer 1.0.0 playtesting at Lageta on December 20, the player
+would have bought Jewelry on sight. The merchant showed strong green, the
+tooltip showed a 40% discount, and a ninth unit would take only 10 weight.
+The Aggressive planner passed. The visit ended with 563,794d spendable and
+1,890 free weight. The interesting question was who would buy the ninth unit.
+
+The 08:25:08 log recorded eight tracked units at an average cost of 517.73d,
+a 315d asking price and a 260d bid. The historical cost explains the poor
+sale signal. It plays no part in the following purchase calculation.
+
+| Step | Result |
+|---|---:|
+| Estimate resale value from the bid and visible discount | 260 / 0.60 = 433.33d |
+| Subtract the asking price | 118.33d potential margin |
+| Infer the bid after selling all eight from the logged penalty | 162d |
+| Apply the relative bid drop at 100% resistance | 433.33 x (1 - 162 / 260) = 163.33d |
+| Add the inventory charge | 0.04d |
+| Margin left on the ninth unit | **-45.04d** |
+
+The simple check asks how much the next buyer might still pay **after
+absorbing the eight units already in the bag**. Here the bid retains about
+62% of its value. Applying that fraction to 433.33d leaves a marginal resale
+estimate of 270d. The first unit can be a bargain even when the ninth looks
+expensive. The planner needs only two local quotes to estimate this effect.
+
+### What happened when we let the trader buy more?
+
+Across 600 empty-start journeys of 30 towns, halving market resistance
+raised average Jewelry purchases from 6.59 to 8.30. Sales rose from 2.81
+to 2.88. **About 96% of the additional units were still in the bag at the
+end.** Realized Jewelry profit increased by just 5.88d per journey. The
+default trader bought fewer Jewelry units over the entire trip than the
+player already held at Lageta.
+
+That makes a strong case for checking market depth even with ample cargo
+space. The replay cannot establish what would have happened to this particular
+ninth unit. Velvet also shows why the distinction matters. Giving expensive
+goods more room can pay when the trader can reach several buyers. See the
+[item-level replay](../scripts/trade-benchmark/results.md#expensive-goods-and-the-ninth-jewelry-unit)
+for the counterexample and the cost of liquidating in one town.
+
+### Decision for 1.0.0
+
+Keep Full Dump unchanged. The game's bid already responds to how much
+stock the town can absorb. We tested whether expensive goods deserved
+a smaller penalty on top of that. Across [45,000 simulations](../scripts/trade-benchmark/results.md#progressive-scaling-across-three-economies),
+even the best three-town variant gained less than 0.4% on each route
+length. All 24 variants reduced average one-town liquidation value on
+both lengths. The default preserves the option to unload at a single
+good market without needing a rule for which goods count as luxuries.
+
+## Findings for the next design pass (earlier 0.8.0 experiments)
 
 The simple full-stack dump is a credible candidate for production. Keep the
 cargo-only rule as a control. Test the strength of the extra penalty independently
