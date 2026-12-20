@@ -90,6 +90,11 @@ class WalkTests(unittest.TestCase):
                                                party, initial, {"grain": 50}, 5, None)
             self.assertEqual((buys["grain"], sold["grain"], result["cash"]), (2, 2, 20))
             self.assertEqual(initial["grain"], 8)
+        result, buys, sold = walk.simulate("dump", [Town(5), Town(6), Town(15)], [Town(10)]*3,
+            dict(gold=1000000, cargoCapacity=50000, cargoWeight=0), dict(grain=0),
+            {"grain": 50}, 5, None)
+        self.assertEqual((buys["grain"], sold["grain"], result["ending"]), (200, 192, 8))
+        self.assertAlmostEqual(result["realized_resales"], 192 * (15 - 5.5))
 
 
 if __name__ == "__main__":

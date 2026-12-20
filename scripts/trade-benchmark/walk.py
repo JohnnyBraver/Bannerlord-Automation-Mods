@@ -97,8 +97,10 @@ def extra(model, market, k, surplus, ref, delta, resistance=100):
     return target * (1-(1+slope*(surplus//2))**(-.6))
 
 
-def simulate(model, route, marks, party, initial, totals, count, trace, resistance=100):
+def simulate(model, route, marks, party, initial, totals, count, trace, resistance=100, inventory_cost=10):
     bag = initial.copy()
+    basis = Counter()
+    realized = 0
     opening_left = initial.copy()
     purchases = Counter()
     resold = Counter()
@@ -126,7 +128,7 @@ def simulate(model, route, marks, party, initial, totals, count, trace, resistan
                 return
             ask = market.quote(k, change[k], False)
             ref = market.quote(k, change[k], True) / max(.01, 1-round(100*(1-r))/100)
-            cost = 10*min(1, bag[k]*10/capacity)
+            cost = inventory_cost*min(1, bag[k]*10/capacity)
             cost += extra(model, market, k, max(0, bag[k]-reserve(k)),
                           refs[k] if model == "value" else ref, change[k],
                           75 if model == "discount" and round(100*(1-r)) >= 30 else resistance)
@@ -149,6 +151,7 @@ def simulate(model, route, marks, party, initial, totals, count, trace, resistan
                     opening_left[k] -= 1
                 else:
                     resold[k] += 1
+                    realized += price - basis[k]
                 change[k] += 1
                 sold += 1
             offer(k)
@@ -161,6 +164,7 @@ def simulate(model, route, marks, party, initial, totals, count, trace, resistan
             gold += price
             change[k] -= 1
             bag[k] += 1
+            basis[k] += (price-basis[k]) / (bag[k]-opening_left[k])
             purchases[k] += 1
             space -= 1
             bought += 1
@@ -184,7 +188,7 @@ def simulate(model, route, marks, party, initial, totals, count, trace, resistan
     for k in BASE:
         assert 0 <= resold[k] <= purchases[k]
         assert bag[k] == opening_left[k] + purchases[k] - resold[k]
-    return dict(ending=sum(bag.values()), grape_start=initial.get("grape", 0),
+    return dict(realized_resales=round(realized, 2), ending=sum(bag.values()), grape_start=initial.get("grape", 0),
                 grape_end=bag.get("grape", 0), grape_peak=grape_peak,
                 grape_buys=purchases["grape"], grape_resold=resold["grape"],
                 buys=bought, sales=sold, cash=net, full=full, marked=round(net+mark, 2),
@@ -254,6 +258,8 @@ def main():
     parser.add_argument("--runs", type=int, default=100)
     parser.add_argument("--stops", type=int, default=10)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--empty-start", nargs=2, type=int, metavar=("CAPACITY", "GOLD"))
+    parser.add_argument("--inventory-cost", type=int, default=10, choices=range(51), metavar="0..50")
     parser.add_argument("--out", type=Path, default=Path(".tmp/walk"))
     parser.add_argument("--common", action="store_true", help="16 goods covered across the initial three saves")
     parser.add_argument("--sweep", action="store_true", help="Full Dump resistance 0 to 150 percent in 25-point steps")
@@ -261,6 +267,8 @@ def main():
     parser.add_argument("--normalization", action="store_true", help="Sweep relative, absolute, geometric and discount-only dump costs")
     parser.add_argument("--style", choices=("regional","balanced","international","random"))
     args = parser.parse_args()
+    if args.empty_start and (args.empty_start[0] <= 0 or args.empty_start[1] < 0):
+        parser.error("Empty starts require positive capacity and nonnegative gold")
     variants = {f"dump-{n}": ("dump", n) for n in range(0,151,25)} if args.sweep else {m:(m,100) for m in MODELS}
     if args.normalization:
         variants = {f"{m}-{n}": (m,n) for n in range(0,151,25) for m in ("dump","absolute","hybrid","cheap")}
@@ -284,6 +292,10 @@ def main():
     assert all(t.id in xy for t in towns)
     initial = {k:towns[0].rows[k]["partyStock"] for k in BASE}
     assert all(t.rows[k]["partyStock"] == initial[k] for t in towns for k in BASE)
+    if args.empty_start:
+        capacity, gold = args.empty_start
+        initial = dict.fromkeys(BASE, 0)
+        data["party"].update(cargoWeight=0, cargoCapacity=capacity, gold=gold)
     totals = {k:sum(t.neutral(k,0) for t in towns) for k in BASE}
     results, trace, turnover = [], [], []
     print("Trade", data["party"]["tradeSkill"], "goods", len(BASE), "excluded", sorted(set(VALUES)-eligible))
@@ -292,7 +304,7 @@ def main():
             route, marks, length = journey(towns, xy, style, args.stops, args.seed+run)
             for model, (kind, resistance) in variants.items():
                 steps = [] if run == 0 else None
-                result, buys, sold = simulate(kind, route, marks, data["party"], initial, totals, len(towns), steps, resistance)
+                result, buys, sold = simulate(kind, route, marks, data["party"], initial, totals, len(towns), steps, resistance, args.inventory_cost)
                 if steps is not None:
                     trace.append(dict(style=style, model=model, steps=steps))
                 key = dict(style=style, run=run, model=model)

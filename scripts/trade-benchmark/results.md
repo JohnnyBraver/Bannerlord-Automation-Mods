@@ -76,3 +76,43 @@ bought and subsequently sold, assigning sales to opening stock first.
 `net_units` is purchases less all sales in the simulated basket. Grape sales
 include sales from opening stock. Zero credited grape resales does not mean
 no grapes sold. Peak includes starting holdings.
+
+## Empty start over 30 towns
+
+Would a trader with plenty of room and cash benefit from buying more?
+Each portfolio started with 50,000 free weight, 1,000,000 denars and no goods.
+We kept each save's quotes and eligible basket. We ran 100 paired routes
+(seed 42 onward) per economy, route style and resistance pair. Towns never
+repeat. The [full results](empty-start.csv) include the random control.
+The table averages the three geographic styles across three economies,
+900 journeys per row. Inventory resistance is 10 except in the last row.
+
+| Inventory | Market | Bought | Sold | Realized profit | Three-town gain | Ending units | Ending grapes | Routes reaching capacity |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 0% | 5660 | 1349 | 25564 | 31401 | 4311 | 105 | 338 |
+| 10 | 25% | 5384 | 1353 | 25735 | 33596 | 4032 | 94 | 221 |
+| 10 | 50% | 4883 | 1348 | 26012 | 39082 | 3535 | 78 | 62 |
+| 10 | 75% | 4408 | 1338 | 26061 | 41685 | 3070 | 68 | 13 |
+| 10 | 100% | 4035 | 1323 | 25827 | 41933 | 2712 | 60 | 1 |
+| 10 | 125% | 3714 | 1306 | 25374 | 41074 | 2408 | 52 | 0 |
+| 10 | 150% | 3464 | 1284 | 24752 | 39679 | 2180 | 48 | 0 |
+| 0 | 100% | 5116 | 1375 | 25962 | 41865 | 3740 | 61 | 215 |
+
+Realized profit counts completed resales at moving average cost. Three-town
+gain adds the estimated liquidation value of remaining tradable goods to
+the change in cash. The two measures answer different questions and should
+never be added together. Each unit weighs 10.
+
+Keep inventory resistance at 10 and market resistance at 100%. Reducing
+market resistance to 75% produced the highest realized profit but added
+only 15 sales for 373 extra purchases on average. The three-town estimate
+favored 100% by 248d overall. The Trade 273 save slightly favored 75%
+(66,310d versus 66,051d). Skill and economy vary together across saves.
+Disabling inventory resistance at 100% barely changed estimated gain while
+raising the number of journeys reaching capacity from 1 to 215.
+
+These are estimates from static markets. The simulation omits replenishment,
+swaps, conversions and perk-specific sales. See the [method](README.md)
+for the command and limitations. Repeat with inventory cost 0 in a separate
+output directory for the second half of the sweep. CSV values are means
+except for the run count and number of journeys that reached capacity.
