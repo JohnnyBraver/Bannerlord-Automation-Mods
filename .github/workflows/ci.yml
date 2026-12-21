@@ -8,4 +8,4 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: JohnnyBraver/Bannerlord-Dev-Environment/.github/workflows/mod-release.yml@30200e650d579a1229cfdc278e91b5d59caaee7a
+    uses: JohnnyBraver/Bannerlord-Dev-Environment/.github/workflows/mod-release.yml@v1
