@@ -73,8 +73,13 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -TestProject Settlemen
 dotnet build SettlementAutomationCore\SettlementAutomationCore.csproj -c Release -p:BannerlordGameRoot="D:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord"
 ```
 
-`scripts\publish.ps1` accepts matching path parameters and passes them through to MSBuild before packaging deployed module files:
+## Release tooling
+
+From this repository, run the [environment scripts](https://github.com/JohnnyBraver/Bannerlord-Dev-Environment#check-tag-and-package-a-module)
+in PowerShell 7.3+. Packaging builds directly from source with deployment disabled.
+Omit `-Mods` to package all six modules. Use `-OutputDirectory` to preview ZIPs outside publish/.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\publish.ps1 -Mods SettlementAutomationCore -BannerlordGameRoot "D:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord"
+../scripts/check-version-bump.ps1 -Repository . -BaseRef origin/main
+../scripts/package.ps1 -Repository . -Mods SettlementAutomationCore -OutputDirectory ../.tmp/packages
 ```

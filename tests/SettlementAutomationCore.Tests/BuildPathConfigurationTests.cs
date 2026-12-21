@@ -80,20 +80,20 @@ namespace SettlementAutomationCore.Tests
         }
 
         [Fact]
-        public void PublishScript_AcceptsAndForwardsBannerlordPathOverrides()
+        public void PackagingCanDisableDeploymentForEveryModule()
         {
-            string script = File.ReadAllText(Path.Combine(FindRepoRoot(), "scripts", "publish.ps1"));
+            var projects = Directory.EnumerateDirectories(FindRepoRoot())
+                .Where(directory => File.Exists(Path.Combine(directory, "SubModule.xml")))
+                .Select(directory => Path.Combine(directory, Path.GetFileName(directory) + ".csproj"))
+                .ToList();
 
-            Assert.Contains("[string]$BannerlordGameRoot", script);
-            Assert.Contains("[string]$BannerlordModulesRoot", script);
-            Assert.Contains("[string]$UIExtenderExPath", script);
-            Assert.Contains("[string]$MCMv5Path", script);
-            Assert.Contains("-p:BannerlordGameRoot=\"$BannerlordGameRoot\"", script);
-            Assert.Contains("-p:BannerlordModulesRoot=\"$BannerlordModulesRoot\"", script);
-            Assert.Contains("-p:UIExtenderExPath=\"$UIExtenderExPath\"", script);
-            Assert.Contains("-p:MCMv5Path=\"$MCMv5Path\"", script);
-            Assert.DoesNotContain("-p:UIExtenderExPath=\"E:\\", script);
-            Assert.DoesNotContain("-p:MCMv5Path=\"E:\\", script);
+            Assert.NotEmpty(projects);
+            foreach (var project in projects)
+            {
+                var target = XDocument.Load(project).Descendants("Target")
+                    .Single(element => (string?)element.Attribute("Name") == "PostBuild");
+                Assert.Contains("'$(SkipBannerlordModuleCopy)' != 'true'", (string?)target.Attribute("Condition") ?? "");
+            }
         }
 
         private static void AssertConditionalProperty(
