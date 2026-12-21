@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="..\config\Bannerlord.Common.props" Condition="Exists('..\config\Bannerlord.Common.props')" />
   <PropertyGroup>
     <NuGetAudit>false</NuGetAudit>
     <RestoreIgnoreFailedSources>true</RestoreIgnoreFailedSources>

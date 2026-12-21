@@ -20,6 +20,14 @@ namespace SettlementAutomationCore.Tests
         public void SharedBuildProps_ExposeConditionalBannerlordPathOverrides(string relativePath)
         {
             var document = XDocument.Load(Path.Combine(FindRepoRoot(), relativePath));
+            if (relativePath.StartsWith("tests", StringComparison.Ordinal))
+            {
+                var import = Assert.Single(document.Root!.Elements("Import"));
+                Assert.Null(import.Attribute("Condition"));
+                Assert.Equal(@"..\Directory.Build.props", (string?)import.Attribute("Project"));
+                Assert.Empty(document.Descendants("BannerlordGameRoot"));
+                document = XDocument.Load(Path.Combine(FindRepoRoot(), "Directory.Build.props"));
+            }
             var properties = document.Descendants()
                 .Where(element => element.Parent?.Name.LocalName == "PropertyGroup")
                 .ToDictionary(element => element.Name.LocalName, element => element, StringComparer.Ordinal);
@@ -63,10 +71,12 @@ namespace SettlementAutomationCore.Tests
 
             var cleanupTarget = document.Descendants("Target")
                 .First(element => string.Equals((string?)element.Attribute("Name"), "RemoveInstalledModuleDependencyDlls", StringComparison.Ordinal));
-            var modulesRoot = cleanupTarget.Descendants("BannerlordModulesRoot").Single();
-
-            Assert.Contains("$(BannerlordGameRoot)\\Modules", modulesRoot.Value);
-            Assert.Contains("'$(BannerlordModulesRoot)' == ''", (string?)modulesRoot.Attribute("Condition") ?? "");
+            Assert.Empty(cleanupTarget.Descendants("BannerlordModulesRoot"));
+            Assert.Equal(@"$(BannerlordModulesRoot)\$(MSBuildProjectName)\bin\Win64_Shipping_Client",
+                cleanupTarget.Descendants("InstalledModuleBin").Single().Value);
+            var condition = (string?)cleanupTarget.Attribute("Condition") ?? "";
+            Assert.Contains("'$(BannerlordModulesRoot)' != ''", condition);
+            Assert.Contains("'$(SkipBannerlordModuleCopy)' != 'true'", condition);
         }
 
         [Fact]
