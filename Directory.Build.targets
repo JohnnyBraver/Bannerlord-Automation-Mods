@@ -13,22 +13,4 @@
     </ItemGroup>
     <Delete Files="@(CopiedModuleDependencyDlls)" />
   </Target>
-
-  <Target Name="RemoveInstalledModuleDependencyDlls"
-          AfterTargets="PostBuild"
-          Condition="Exists('$(MSBuildProjectDirectory)\SubModule.xml') and '$(BannerlordModulesRoot)' != '' and '$(SkipBannerlordModuleCopy)' != 'true'">
-    <PropertyGroup>
-      <InstalledModuleBin>$(BannerlordModulesRoot)\$(MSBuildProjectName)\bin\Win64_Shipping_Client</InstalledModuleBin>
-    </PropertyGroup>
-    <ItemGroup>
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\0Harmony.dll" />
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\Bannerlord.UIExtenderEx.dll" />
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\MCMv5.dll" />
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\Newtonsoft.Json.dll" />
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\SettlementAutomationCore.dll" Condition="'$(MSBuildProjectName)' != 'SettlementAutomationCore'" />
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\TradeOptimizer.dll" Condition="'$(MSBuildProjectName)' != 'TradeOptimizer'" />
-      <InstalledModuleDependencyDlls Include="$(InstalledModuleBin)\TroopClassifier.dll" />
-    </ItemGroup>
-    <Delete Files="@(InstalledModuleDependencyDlls)" />
-  </Target>
 </Project>

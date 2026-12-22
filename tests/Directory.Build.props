@@ -2,47 +2,13 @@
   <Import Project="..\Directory.Build.props" />
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <UseMCM>true</UseMCM>
+    <UseUIExtenderEx>true</UseUIExtenderEx>
+    <BannerlordGameReferences>Newtonsoft.Json;TaleWorlds.InputSystem;TaleWorlds.Core.ViewModelCollection;TaleWorlds.CampaignSystem.ViewModelCollection;TaleWorlds.SaveSystem</BannerlordGameReferences>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Bannerlord.UIExtenderEx">
-      <HintPath>$(UIExtenderExPath)</HintPath>
-    </Reference>
-    <Reference Include="MCMv5">
-      <HintPath>$(MCMv5Path)</HintPath>
-    </Reference>
-    <Reference Include="Newtonsoft.Json">
-      <HintPath>$(BannerlordGameBin)\Newtonsoft.Json.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.Core">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.Core.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.Core.ViewModelCollection">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.Core.ViewModelCollection.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.CampaignSystem">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.CampaignSystem.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.CampaignSystem.ViewModelCollection">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.CampaignSystem.ViewModelCollection.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.Library">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.Library.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.MountAndBlade">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.MountAndBlade.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.InputSystem">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.InputSystem.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.ObjectSystem">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.ObjectSystem.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.Localization">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.Localization.dll</HintPath>
-    </Reference>
-    <Reference Include="TaleWorlds.SaveSystem">
-      <HintPath>$(BannerlordGameBin)\TaleWorlds.SaveSystem.dll</HintPath>
-    </Reference>
     <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
 </Project>

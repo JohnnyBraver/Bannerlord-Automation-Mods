@@ -32,7 +32,7 @@ namespace SettlementAutomationCore.Tests
                 .Where(element => element.Parent?.Name.LocalName == "PropertyGroup")
                 .ToDictionary(element => element.Name.LocalName, element => element, StringComparer.Ordinal);
 
-            AssertConditionalProperty(properties, "BannerlordGameRoot");
+            Assert.False(properties.ContainsKey("BannerlordGameRoot"));
             AssertConditionalProperty(properties, "BannerlordGameBin", "$(BannerlordGameRoot)\\bin\\Win64_Shipping_Client");
             AssertConditionalProperty(properties, "BannerlordModulesRoot", "$(BannerlordGameRoot)\\Modules");
             AssertConditionalProperty(properties, "BannerlordWorkshopRoot");
@@ -47,53 +47,39 @@ namespace SettlementAutomationCore.Tests
         [InlineData("EquipmentManager")]
         [InlineData("FiefManager")]
         [InlineData("SmithingOptimizer")]
-        public void ModulePostBuildDeploysThroughSharedModulesRoot(string moduleName)
+        public void ModuleImportsBuildSettingsWithoutDeploying(string moduleName)
         {
-            string projectPath = Path.Combine(FindRepoRoot(), moduleName, $"{moduleName}.csproj");
-            var document = XDocument.Load(projectPath);
-            var postBuildTarget = document.Descendants("Target")
-                .FirstOrDefault(element => string.Equals((string?)element.Attribute("Name"), "PostBuild", StringComparison.Ordinal));
-
-            Assert.NotNull(postBuildTarget);
-            var modFolder = postBuildTarget!
-                .Descendants("ModFolder")
-                .Single()
-                .Value;
-
-            Assert.Equal($"$(BannerlordModulesRoot)\\{moduleName}", modFolder);
+            var project = XDocument.Load(Path.Combine(FindRepoRoot(), moduleName, $"{moduleName}.csproj"));
+            Assert.Contains(project.Descendants("Import"),
+                import => (string?)import.Attribute("Project") == "$(BannerlordBuildProps)");
+            Assert.Empty(project.Descendants("ModFolder"));
+            Assert.Empty(project.Descendants("Copy"));
+            Assert.Empty(project.Descendants("Exec"));
         }
 
         [Fact]
-        public void DependencyCleanupTarget_UsesSharedModulesRoot()
+        public void DependencyCleanupOnlyTouchesLocalBuildOutput()
         {
-            string targetsPath = Path.Combine(FindRepoRoot(), "Directory.Build.targets");
-            var document = XDocument.Load(targetsPath);
-
-            var cleanupTarget = document.Descendants("Target")
-                .First(element => string.Equals((string?)element.Attribute("Name"), "RemoveInstalledModuleDependencyDlls", StringComparison.Ordinal));
-            Assert.Empty(cleanupTarget.Descendants("BannerlordModulesRoot"));
-            Assert.Equal(@"$(BannerlordModulesRoot)\$(MSBuildProjectName)\bin\Win64_Shipping_Client",
-                cleanupTarget.Descendants("InstalledModuleBin").Single().Value);
-            var condition = (string?)cleanupTarget.Attribute("Condition") ?? "";
-            Assert.Contains("'$(BannerlordModulesRoot)' != ''", condition);
-            Assert.Contains("'$(SkipBannerlordModuleCopy)' != 'true'", condition);
+            var targets = XDocument.Load(Path.Combine(FindRepoRoot(), "Directory.Build.targets"));
+            var deletes = targets.Descendants("Delete").ToList();
+            Assert.Equal("@(CopiedModuleDependencyDlls)", (string?)Assert.Single(deletes).Attribute("Files"));
+            var copies = targets.Descendants("CopiedModuleDependencyDlls").ToList();
+            Assert.NotEmpty(copies);
+            Assert.All(copies, item => Assert.StartsWith("$(TargetDir)", (string?)item.Attribute("Include") ?? ""));
+            Assert.DoesNotContain("BannerlordModulesRoot", targets.ToString());
         }
 
         [Fact]
-        public void PackagingCanDisableDeploymentForEveryModule()
+        public void StandaloneImportsResolveWithoutAnEnvironment()
         {
-            var projects = Directory.EnumerateDirectories(FindRepoRoot())
-                .Where(directory => File.Exists(Path.Combine(directory, "SubModule.xml")))
-                .Select(directory => Path.Combine(directory, Path.GetFileName(directory) + ".csproj"))
-                .ToList();
-
-            Assert.NotEmpty(projects);
-            foreach (var project in projects)
-            {
-                var target = XDocument.Load(project).Descendants("Target")
-                    .Single(element => (string?)element.Attribute("Name") == "PostBuild");
-                Assert.Contains("'$(SkipBannerlordModuleCopy)' != 'true'", (string?)target.Attribute("Condition") ?? "");
-            }
+            var root = FindRepoRoot();
+            var props = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
+            var fallback = props.Descendants("BannerlordBuildProps").Single();
+            Assert.Contains("'$(BannerlordBuildProps)' == ''", (string?)fallback.Attribute("Condition") ?? "");
+            Assert.Equal("$(MSBuildThisFileDirectory)Standalone.props", fallback.Value);
+            var standalone = XDocument.Load(Path.Combine(root, "Standalone.props"));
+            Assert.Equal("true", standalone.Descendants("SkipBannerlordModuleCopy").Single().Value);
+            Assert.Empty(standalone.Descendants("Copy"));
         }
 
         private static void AssertConditionalProperty(
